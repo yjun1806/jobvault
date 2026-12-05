@@ -1,7 +1,7 @@
 // 화면의 버튼으로 에이전트를 실행한다. 지원: Claude Code, Codex CLI
 // 에이전트는 저장소 폴더에서, 사람이 띄운 것과 같은 스킬과 jv 도구로 일한다. 결과는 data 폴더의 파일로 돌아온다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { createWriteStream, existsSync, readFileSync } from 'node:fs'
+import { createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import * as ops from '../core/ops.ts'
@@ -239,6 +239,32 @@ function closeIfOpen(root: string, id: string, status: 'done' | 'failed' | 'stop
   const bad = check(root).issues.filter((i) => i.level === 'error')
   const final = bad.length > 0 && status === 'done' ? 'check-failed' : status
   ops.finishRun(root, id, final, [...errors, ...bad.slice(0, 20).map((i) => `${i.file} ${i.path}: ${i.message}`)], 'system')
+}
+
+// 서버가 켜질 때: 화면 버튼으로 시작했는데 붙어 있는 에이전트가 없는 실행은 닫는다.
+// 서버를 끄면 서버가 띄운 에이전트도 같이 꺼지므로, 그런 실행은 「진행 중」으로 남으면 안 된다
+export function closeOrphanRuns(root: string): string[] {
+  const dir = abs(root, 'runs')
+  if (!existsSync(dir)) return []
+  const closed: string[] = []
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) {
+    const id = f.slice(0, -5)
+    if (active.has(id)) continue
+    const run = s.run.safeParse(JSON.parse(readFileSync(join(dir, f), 'utf8')))
+    if (!run.success || run.data.status !== 'running' || run.data.mode !== 'button') continue
+    closeIfOpen(root, id, 'stopped', ['jobvault 서버가 꺼지면서 에이전트도 멈췄습니다. 다시 시작해 주세요.'])
+    closed.push(id)
+  }
+  return closed
+}
+
+// 서버를 끌 때: 띄운 에이전트를 멈추고 실행 기록을 닫는다
+export function stopAllRuns(root: string) {
+  for (const [id, a] of active) {
+    a.child.kill('SIGTERM')
+    active.delete(id)
+    closeIfOpen(root, id, 'stopped', ['jobvault 서버를 끄면서 멈췄습니다. 다시 시작해 주세요.'])
+  }
 }
 
 export function stopRun(root: string, id: string): boolean {
