@@ -3,7 +3,9 @@
 //   node .agents/skills/commute/scripts/naver-route.ts --from "합정역" --to "서울 강남구 역삼로3길 11" [--mode transit|car]
 //
 // 결과(표준 출력 한 줄 JSON):
-//   성공: {"ok":true,"minutes":51,"route":"도보 5분, 2호선지하철 37분, 도보 8분","fromLabel":"…","toLabel":"…","mode":"transit","url":"…"}
+//   성공: {"ok":true,"minutes":45,"route":"2호선지하철 36분, 도보 8분","fromLabel":"…","toLabel":"…","mode":"transit","url":"…",
+//          "legs":[{"mode":"subway","line":"2호선","minutes":36,"board":{"name":"합정역","coords":{…}},"alight":{"name":"강남역","coords":{…}}},{"mode":"walk",…}],
+//          "fromCoords":{…},"toCoords":{…}}
 //   실패: {"ok":false,"step":"search-to","message":"…"}  종료 코드 1
 //
 // 사람이 하는 순서 그대로 따라간다: 주소 검색 → 「출발」 또는 「도착」 단추 → 길찾기 화면에서 「최적」 경로의 시간을 읽는다.
@@ -58,14 +60,52 @@ else {
     const url = "https://map.naver.com/p/directions/" + enc(a.token) + "/" + enc(b.token) + "/-/" + IN.mode;
     await page.goto(url, { timeout: 40000 });
     await page.waitForTimeout(8000);
-    const text = await page.evaluate(() => document.body.innerText.replace(/\\s+/g, " "));
-    const best = text.match(/최적 ((\\d+)시간\\s?)?(\\d+)분(.{0,220})/);
-    if (!best) { await done({ ok: false, step: "read-route", message: "길찾기 결과에서 「최적」 경로를 찾지 못했습니다", sample: text.slice(0, 300) }); }
+    const raw = await page.evaluate(() => document.body.innerText);
+    const flat = raw.replace(/\\s+/g, " ");
+    const best = flat.match(/최적 ((\\d+)시간\\s?)?(\\d+)분/);
+    if (!best) { await done({ ok: false, step: "read-route", message: "길찾기 결과에서 「최적」 경로를 찾지 못했습니다", sample: flat.slice(0, 300) }); }
     else {
       const minutes = Number(best[2] || 0) * 60 + Number(best[3]);
-      const first = best[4].split("상세보기")[0]; // 「최적」 경로 하나만. 다음 후보가 섞이지 않게
-      const segs = [...first.matchAll(/(도보|[가-힣A-Za-z0-9]*지하철|[가-힣]*버스|택시)\\s?(\\d+시간\\s?)?(\\d+)분/g)].map((m) => m[0].replace(/\\s+/g, " "));
-      await done({ ok: true, minutes, route: segs.slice(0, 8).join(", "), fromLabel: a.label, toLabel: b.label, mode: IN.mode, url, fromToken: a.token, toToken: b.token });
+      // 「최적」 경로 하나의 줄들: 시간, 요금, 구간(탈 것과 시간), 타는 곳(노선과 역), 하차 역. 다음 후보가 섞이지 않게 첫 「상세보기」까지만
+      const L = raw.split("\\n").map((x) => x.trim()).filter(Boolean);
+      let i = L.findIndex((x, k) => x === "최적" && /^(\\d+시간\\s?)?\\d+분$/.test(L[k + 1] || ""));
+      const end = L.indexOf("상세보기", i);
+      const block = L.slice(i + 2, end < 0 ? undefined : end);
+      const toMin = (t) => { const m = t.match(/^(?:(\\d+)시간\\s?)?(\\d+)분$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
+      const segs = [];
+      let k = 0;
+      while (k < block.length && toMin(block[k]) === null) k++; // 도착 시각, 요금 건너뛰기
+      k = Math.max(0, k - 1);
+      while (k + 1 < block.length && /(도보|지하철|버스|택시|열차|기차)$/.test(block[k]) && toMin(block[k + 1]) !== null) { segs.push({ label: block[k], minutes: toMin(block[k + 1]) }); k += 2; }
+      const BUS = ["간선", "지선", "광역", "마을", "순환", "공항", "직행", "좌석", "일반", "급행", "심야", "경기", "인천"];
+      const boards = [];
+      let alight = null;
+      for (; k < block.length; k++) {
+        const x = block[k];
+        if (x === "지하철" && block[k + 2]) { boards.push({ kind: "subway", line: block[k + 1], name: block[k + 2] }); k += 2; }
+        else if (BUS.includes(x) && block[k + 1] === x && block[k + 2]) { boards.push({ kind: "bus", line: block[k + 3] || null, name: block[k + 2] }); k += 3; }
+        else if (x === "하차" && block[k + 1]) { alight = block[k + 1]; k += 1; }
+      }
+      // 구간마다 타는 곳과 내리는 곳. 내리는 곳은 다음에 타는 곳(갈아타는 역)이나 마지막 하차 역
+      const rides = segs.filter((g) => g.label !== "도보");
+      const legs = segs.map((g) => {
+        if (g.label === "도보") return { mode: "walk", line: null, minutes: g.minutes, board: null, alight: null };
+        const n = rides.indexOf(g);
+        const b = boards[n] || null;
+        const next = boards[n + 1];
+        const mode = /지하철$/.test(g.label) ? "subway" : /버스$/.test(g.label) ? "bus" : "etc";
+        const line = mode === "subway" ? g.label.replace(/지하철$/, "") : mode === "bus" ? (b && b.line) || g.label : g.label;
+        return { mode, line, minutes: g.minutes, board: b ? b.name : null, alight: next ? next.name : alight };
+      });
+      // 역과 정류장 좌표: 이름을 지도에서 검색해 「도착」으로 고른 위치 값을 쓴다
+      const names = [...new Set(legs.flatMap((l) => [l.board, l.alight]).filter(Boolean))];
+      const tokens = {};
+      for (const name of names.slice(0, 8)) {
+        const r = await pick(name, "도착");
+        if (!r.error) tokens[name] = r.token;
+      }
+      const route = segs.slice(0, 8).map((g) => g.label + " " + g.minutes + "분").join(", ");
+      await done({ ok: true, minutes, route, legs, stopTokens: tokens, fromLabel: a.label, toLabel: b.label, mode: IN.mode, url, fromToken: a.token, toToken: b.token });
     }
   }
 }
@@ -82,7 +122,8 @@ if (!line) {
   console.log(JSON.stringify({ ok: false, step: 'ego-browser', message: '결과를 받지 못했습니다', stderr: (r.stderr ?? '').slice(-600) }))
   process.exit(1)
 }
-const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean; fromToken?: string; toToken?: string }
+type Leg = { mode: string; line: string | null; minutes: number; board: string | null; alight: string | null }
+const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean; fromToken?: string; toToken?: string; legs?: Leg[]; stopTokens?: Record<string, string> }
 
 // 네이버 위치 값 → 좌표. 값 = (경도나 위도 × 1천만 + 20억)을 62진수(0-9, a-z, A-Z)로 적은 것
 const ALPHA = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -94,6 +135,8 @@ function coords(token: string | undefined): { lat: number; lng: number } | null 
   const lat = (unbase(y) - 2e9) / 1e7
   return lat > 30 && lat < 45 && lng > 120 && lng < 135 ? { lat, lng } : null
 }
-const { fromToken, toToken, ...rest } = result
-console.log(JSON.stringify(result.ok ? { ...rest, fromCoords: coords(fromToken), toCoords: coords(toToken) } : rest))
+const { fromToken, toToken, stopTokens, legs, ...rest } = result
+const stop = (name: string | null) => (name ? { name, coords: coords(stopTokens?.[name]) } : null)
+const outLegs = (legs ?? []).map((l) => ({ ...l, board: stop(l.board), alight: stop(l.alight) }))
+console.log(JSON.stringify(result.ok ? { ...rest, legs: outLegs, fromCoords: coords(fromToken), toCoords: coords(toToken) } : rest))
 process.exit(result.ok ? 0 : 1)

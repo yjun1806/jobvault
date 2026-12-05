@@ -10,6 +10,7 @@ import { monthDay, relativeIso } from '../lib/format.ts'
 import { verdictLabel, verdictTone } from '../lib/labels.ts'
 import { useRunAgent } from '../components/Run.tsx'
 import { useSkills } from './Sources.tsx'
+import { Commute } from '../components/CommuteLazy.tsx'
 
 type Sort = 'jobs' | 'name' | 'commute'
 
@@ -114,6 +115,7 @@ function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
             <Verdict k="평판" v={v.reputation} />
             <Verdict k="복지" v={v.benefits} />
           </div>
+          <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
           {c.pros.length > 0 ? <DSection title="자주 나오는 장점"><ul className="app-dlist">{c.pros.map((x) => <li key={x}>{x}</li>)}</ul></DSection> : null}
           {c.cons.length > 0 ? <DSection title="자주 나오는 단점"><ul className="app-dlist">{c.cons.map((x) => <li key={x}>{x}</li>)}</ul></DSection> : null}
           {c.askInInterview.length > 0 ? (
@@ -143,14 +145,12 @@ function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
           ) : null}
           <DSection title="기본 정보">
             <Meta items={[
-              ['출퇴근', c.commute ? `${c.commute.minutes}분` : null],
               ['설립', c.founded ? `${c.founded}년` : null],
               ['직원', c.size.employees !== null ? `${c.size.employees}명` : null],
               ['주소', c.address.text],
               ['다른 이름', c.aliases.length ? <Chips items={c.aliases} /> : null],
               ['홈페이지', c.homepage ? <a href={c.homepage} target="_blank" rel="noreferrer noopener">{new URL(c.homepage).host}</a> : null],
             ]} />
-            {c.commute ? <p className="app-dnote">{c.commute.from}에서, {c.commute.route}</p> : null}
           </DSection>
           <DSection title="조사 기록">
             {research.length === 0 ? <p className="app-muted">아직 조사하지 않았습니다.</p> : (

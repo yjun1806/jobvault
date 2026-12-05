@@ -10,7 +10,8 @@ import '@fontsource/space-grotesk/600.css'
 import './styles/ui.css'
 import './styles/app.css'
 
-import { StrictMode, Suspense, lazy, useEffect, useState } from 'react'
+import { StrictMode, useEffect, useState } from 'react'
+import { reloadOnceForNewBuild } from './lib/reload.ts'
 import { createRoot } from 'react-dom/client'
 import { WarningCircle, Hammer } from '@phosphor-icons/react'
 import { useVault, isFresh } from './lib/store.ts'
@@ -28,27 +29,13 @@ import { Onboarding } from './pages/Onboarding.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { RunProvider, RunDock } from './components/Run.tsx'
 
-// 지도는 무거워서 열 때만 불러온다
-// 화면을 다시 빌드하면 예전 창이 찾는 지도 화면 파일이 없어진다. 그때는 새 코드를 받도록 한 번 새로고침한다
-const MapPage = lazy(() => import('./pages/MapPage.tsx').then((m) => ({ default: m.MapPage })).catch((e: unknown) => {
-  reloadOnceForNewBuild()
-  throw e
-}))
-
-function reloadOnceForNewBuild() {
-  const key = 'jobvault:reloaded-for-build'
-  const last = Number(sessionStorage.getItem(key) ?? 0)
-  if (Date.now() - last < 30_000) return // 방금 새로고침했는데도 안 되면 되풀이하지 않는다
-  sessionStorage.setItem(key, String(Date.now()))
-  window.location.reload()
-}
 window.addEventListener('vite:preloadError', (e) => {
   e.preventDefault()
   reloadOnceForNewBuild()
 })
 
 const TITLES: Record<string, string> = {
-  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 설정', profile: '찾는 조건',
+  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', sources: '조사 설정', profile: '찾는 조건',
 }
 
 function App() {
@@ -69,7 +56,8 @@ function App() {
     else document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 
-  const page = TITLES[route.page] ? route.page : 'today'
+  // 지도 화면은 회사 상세의 출퇴근으로 옮겼다. 예전 주소는 회사로
+  const page = route.page === 'map' ? 'companies' : TITLES[route.page] ? route.page : 'today'
   const fresh = (key: string) => isFresh(store, key)
 
   let body: React.ReactNode
@@ -81,7 +69,6 @@ function App() {
   else if (page === 'applications') body = <Applications state={store.state} fresh={fresh} />
   else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
   else if (page === 'profile') body = <Profile state={store.state} />
-  else if (page === 'map') body = <Suspense fallback={<div className="ui-skeleton" style={{ height: 480 }} aria-busy="true" />}><MapPage state={store.state} /></Suspense>
   else if (page === 'sources') body = <Sources state={store.state} />
   else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
 

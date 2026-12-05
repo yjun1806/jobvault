@@ -1,6 +1,6 @@
 // 바깥 틀: 왼쪽 메뉴, 위 막대, 연결 표시, 검사 알림
 import type { ReactNode } from 'react'
-import { House, MagnifyingGlass, Kanban, Buildings, MapPin, GearSix, Sliders, WarningCircle, ArrowsClockwise } from '@phosphor-icons/react'
+import { House, MagnifyingGlass, Kanban, Buildings, GearSix, Sliders, WarningCircle, ArrowsClockwise } from '@phosphor-icons/react'
 import { useRunAgent } from './Run.tsx'
 import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
@@ -16,7 +16,6 @@ export function Shell({ page, title, state, live, dock, children }: { page: stri
     { page: 'jobs', label: '공고', icon: MagnifyingGlass, count: newJobs, group: 1 },
     { page: 'applications', label: '지원', icon: Kanban, group: 1 },
     { page: 'companies', label: '회사', icon: Buildings, group: 1 },
-    { page: 'map', label: '지도', icon: MapPin, group: 1 },
     { page: 'sources', label: '조사 설정', icon: GearSix, group: 2 },
     { page: 'profile', label: '찾는 조건', icon: Sliders, group: 2 },
   ]

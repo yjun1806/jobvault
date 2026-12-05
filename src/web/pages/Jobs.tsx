@@ -10,7 +10,8 @@ import type { Job, VaultState } from '../lib/types.ts'
 import { Badge, Fit, Chips, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
-import { employmentLabel, remoteLabel, triageLabel } from '../lib/labels.ts'
+import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
+import { Commute } from '../components/CommuteLazy.tsx'
 
 type Filter = 'new' | 'interested' | 'later' | 'skipped' | 'all'
 type Sort = 'fit' | 'due' | 'recent'
@@ -163,6 +164,20 @@ function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
           {job.requirements.length > 0 ? <DSection title="자격 요건"><ul className="app-dlist">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul></DSection> : null}
           {job.preferred.length > 0 ? <DSection title="우대 사항"><ul className="app-dlist">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></DSection> : null}
           {job.stack.length > 0 ? <DSection title="기술"><Chips items={job.stack} /></DSection> : null}
+          {company ? (
+            <DSection title="회사" aside={<a className="app-dsec__more" href={href('companies', company.id)}>회사 정보 전체 보기</a>}>
+              <div className="app-dco">
+                <div className="app-dco__name">{company.name}{company.industry.length ? <span>{company.industry.join(', ')}</span> : null}</div>
+                {company.summary ? <p className="app-dnote">{company.summary}</p> : null}
+                <div className="app-dco__verdicts">
+                  {([['성장성', company.verdicts.growth], ['평판', company.verdicts.reputation], ['복지', company.verdicts.benefits]] as const).map(([k, v]) => (
+                    <span key={k} title={v.why || undefined}>{k} <Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge></span>
+                  ))}
+                </div>
+              </div>
+              <Commute company={company} state={state} compact />
+            </DSection>
+          ) : null}
         </div>
         <aside className="app-drail" aria-label="내 판단">
           <DSection title="내 분류">

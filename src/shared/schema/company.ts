@@ -18,6 +18,16 @@ const verdict = z.strictObject({
   path: ['sourceUrls'],
 })
 
+// 길찾기 경로의 역이나 정류장. 좌표는 지도에 핀을 찍는 데 쓴다
+export const commuteStop = z.strictObject({ name: nonEmpty, coords: coords.nullable() })
+export const commuteLeg = z.strictObject({
+  mode: z.enum(['walk', 'subway', 'bus', 'etc']),
+  line: z.string().nullable(), // 2호선, 신분당, 버스 번호. 도보는 null
+  minutes: z.int().min(0),
+  board: commuteStop.nullable(), // 타는 곳
+  alight: commuteStop.nullable(), // 내리는 곳
+})
+
 export const commute = z.strictObject({
   minutes: z.int().min(0),
   route: z.string(), // 2호선, 신분당선 갈아타기 1번 등
@@ -26,6 +36,8 @@ export const commute = z.strictObject({
   from: nonEmpty,
   basis: z.string(), // 평일 08:30 출발 등
   measuredAt: isoDate,
+  legs: z.array(commuteLeg).default([]), // 「최적」 경로의 구간 차례대로. 비어 있으면 시간만 잰 것
+  url: webUrl.nullable().default(null), // 네이버 지도 길찾기 주소
 })
 
 export const researchEntry = z.strictObject({
