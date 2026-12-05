@@ -24,6 +24,7 @@ const targets: Record<string, z.ZodType> = {
   'sources.schema.json': s.sources,
   'run.schema.json': s.run,
   'settings.schema.json': s.settings,
+  'seen.schema.json': s.seenLog,
 }
 
 for (const [file, schema] of Object.entries(targets)) {
