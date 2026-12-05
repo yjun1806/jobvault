@@ -26,7 +26,7 @@ import { Profile } from './pages/Profile.tsx'
 import { Sources } from './pages/Sources.tsx'
 import { Onboarding } from './pages/Onboarding.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
-import { RunProvider, RunPanel } from './components/Run.tsx'
+import { RunProvider, RunDock } from './components/Run.tsx'
 
 // 지도는 무거워서 열 때만 불러온다
 // 화면을 다시 빌드하면 예전 창이 찾는 지도 화면 파일이 없어진다. 그때는 새 코드를 받도록 한 번 새로고침한다
@@ -94,8 +94,7 @@ function App() {
 
   return (
     <RunProvider state={store.state}>
-      <Shell page={page} title={TITLES[page]} state={store.state} live={store.live}>
-        {store.state ? <RunPanel state={store.state} /> : null}
+      <Shell page={page} title={TITLES[page]} state={store.state} live={store.live} dock={store.state ? <RunDock state={store.state} /> : null}>
         <ErrorBoundary key={page}>{body}</ErrorBoundary>
       </Shell>
     </RunProvider>

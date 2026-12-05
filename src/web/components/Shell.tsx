@@ -1,14 +1,15 @@
 // 바깥 틀: 왼쪽 메뉴, 위 막대, 연결 표시, 검사 알림
 import type { ReactNode } from 'react'
-import { House, MagnifyingGlass, Kanban, Buildings, LockSimple, MapPin, GearSix, Sliders, WarningCircle, ArrowsClockwise } from '@phosphor-icons/react'
+import { House, MagnifyingGlass, Kanban, Buildings, MapPin, GearSix, Sliders, WarningCircle, ArrowsClockwise } from '@phosphor-icons/react'
 import { useRunAgent } from './Run.tsx'
 import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
+import brandMark from '../favicon.svg'
 import type { VaultState } from '../lib/types.ts'
 
 type NavItem = { page: string; label: string; icon: Icon; count?: number; group: 1 | 2 }
 
-export function Shell({ page, title, state, live, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; children: ReactNode }) {
+export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
   const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new').length : 0
   const nav: NavItem[] = [
     { page: 'today', label: '오늘', icon: House, group: 1 },
@@ -44,7 +45,7 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
       <aside className="app-side">
         <nav className="ui-sidebar" aria-label="주 메뉴">
           <div className="app-brand">
-            <span className="app-brand__mark"><LockSimple size={16} weight="bold" aria-hidden /></span>
+            <img className="app-brand__mark" src={brandMark} width={28} height={28} alt="" />
             <div>
               <div className="app-brand__name">구직관리</div>
             </div>
@@ -78,6 +79,7 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
           </div>
         ) : null}
         <main className="app-main" id="main">{children}</main>
+        {dock}
       </div>
     </div>
   )

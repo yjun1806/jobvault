@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt } from '@phosphor-icons/react'
@@ -110,13 +110,34 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
           </div>
         </div>
 
-        {selected ? <JobPanel job={selected} state={state} /> : null}
       </div>
+      {selected ? <JobDrawer job={selected} state={state} /> : null}
     </>
   )
 }
 
-function JobPanel({ job, state }: { job: Job; state: VaultState }) {
+// 공고 상세: 사이트 전체를 덮는 오른쪽 서랍. 바깥을 누르거나 Esc로 닫는다(목록 주소로 돌아간다)
+function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
+  const box = useRef<HTMLElement>(null)
+  const close = () => { window.location.hash = href('jobs') }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    const prev = document.documentElement.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = prev }
+  }, [])
+  useEffect(() => { box.current?.focus() }, [job.id])
+  return (
+    <div className="ui-overlay ui-overlay--drawer" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
+      <section className="ui-drawer app-jobdrawer" role="dialog" aria-modal="true" aria-labelledby="job-title" tabIndex={-1} ref={box}>
+        <JobDetail job={job} state={state} />
+      </section>
+    </div>
+  )
+}
+
+function JobDetail({ job, state }: { job: Job; state: VaultState }) {
   const company = state.companies[job.companyId]
   const flags = jobFlags(job)
   const changeFields = flags.isUp ? job.change!.fields : null
@@ -126,7 +147,7 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
   }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const soon = job.deadline.date ? daysUntil(job.deadline.date) : null
   return (
-    <section className="app-panel" aria-labelledby="job-title">
+    <>
       <div className="app-panel__head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {job.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}
@@ -144,7 +165,7 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
         </div>
         <TriageControl job={job} />
       </div>
-      <div className="app-panel__body">
+      <div className="ui-drawer__body app-jobdrawer__body">
         {job.fit ? (
           <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -170,20 +191,24 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
           ]} />
         </section>
 
-        {job.requirements.length > 0 ? (
-          <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>자격 요건</h4><ul className="app-exp__list">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul></section>
-        ) : null}
-        {job.preferred.length > 0 ? (
-          <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>우대 사항</h4><ul className="app-exp__list">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></section>
+        {job.requirements.length > 0 || job.preferred.length > 0 ? (
+          <div className="app-jobdrawer__cols">
+            {job.requirements.length > 0 ? (
+              <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>자격 요건</h4><ul className="app-exp__list">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul></section>
+            ) : null}
+            {job.preferred.length > 0 ? (
+              <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>우대 사항</h4><ul className="app-exp__list">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></section>
+            ) : null}
+          </div>
         ) : null}
         <NoteEditor key={job.id} job={job} />
       </div>
-      <div className="app-panel__foot">
+      <div className="ui-drawer__foot">
         {job.sources.map((s) => <a key={s.url} className="ui-btn ui-btn--secondary" href={s.url} target="_blank" rel="noreferrer noopener">{s.site} 원문 ↗</a>)}
         <span style={{ flex: 1 }} />
         <ApplyButton job={job} state={state} />
       </div>
-    </section>
+    </>
   )
 }
 

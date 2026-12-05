@@ -1,6 +1,6 @@
 // 에이전트 실행: 고르기 창(로그인 확인 포함)과 진행 표시
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
+import { X, CaretUp, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
 import type { Run, VaultState } from '../lib/types.ts'
 import { api, errorText, type AgentInfo, type BrowserInfo, type LogLine, type Todo } from '../lib/api.ts'
 import { Badge } from './ui.tsx'
@@ -131,38 +131,57 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   )
 }
 
-// 진행 중이거나 방금 끝난 실행을 위쪽에 보여 준다
-export function RunPanel({ state }: { state: VaultState }) {
+const PHASE_LABEL: Record<string, string> = {
+  prepare: '검색 조건 정하기', collect: '사이트 읽기', refresh: '공고 다시 확인', judge: '공고 고르기',
+  reread: '바뀐 공고 다시 읽기', company: '회사 조사', commute: '출퇴근',
+}
+const stepName = (s: Run['steps'][number]) => {
+  const phase = s.phase ? PHASE_LABEL[s.phase] : null
+  const who = s.skill === 'jobs' || s.skill === s.phase ? null : s.skill.replace(/^source-/, '')
+  return [phase, who].filter(Boolean).join(', ') || s.skill
+}
+
+// 진행 중이거나 방금 끝난 조사를 화면 아래에 고정해 보여 준다. 누르면 단계와 에이전트 기록이 펼쳐진다
+export function RunDock({ state }: { state: VaultState }) {
   const runs = Object.values(state.runs).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   const latest = runs[0]
   const [hidden, setHidden] = useState<string | null>(null)
+  const [open, setOpen] = useState(false)
   const save = useSave()
   if (!latest || hidden === latest.id) return null
   const finishedLongAgo = latest.finishedAt && Date.now() - Date.parse(latest.finishedAt) > 10 * 60_000
   if (latest.status !== 'running' && finishedLongAgo) return null
+  const running = latest.status === 'running'
+  const total = latest.steps.length
   const done = latest.steps.filter((s) => s.status === 'done' || s.status === 'failed' || s.status === 'skipped').length
   const added = latest.steps.reduce((n, s) => n + s.added, 0)
-  const agentLabel = latest.agent === 'claude-code' ? 'Claude Code' : latest.agent === 'codex' ? 'Codex' : '에이전트'
+  const now = latest.steps.findLast((s) => s.status === 'running') ?? latest.steps.at(-1)
+  const nowText = now ? [stepName(now), now.note].filter(Boolean).join(': ') : '준비하고 있습니다'
+  const title = TASK_TITLE[latest.task as RunTask] ?? latest.task
   return (
-    <section className="ui-card" aria-label="에이전트 실행" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-        {latest.status === 'running' ? <span role="status"><span className="ui-spinner" aria-hidden /><span className="ui-sr-only">진행 중</span></span> : <Badge tone={runStatusTone[latest.status]}>{runStatusLabel[latest.status]}</Badge>}
-        <h2 className="ui-heading ui-heading--3" style={{ margin: 0 }}>{agentLabel}{latest.status === 'running' ? '가 일하고 있습니다' : '의 실행'}: {TASK_TITLE[latest.task as RunTask] ?? latest.task}</h2>
-        <span style={{ flex: 1 }} />
-        {latest.status === 'running'
+    <section className="app-dock" aria-label="조사 진행" data-open={open ? 'true' : undefined}>
+      {total > 0 ? <div className="app-dock__progress" role="progressbar" aria-label="끝난 단계" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} style={{ ['--_v' as string]: done / total }} /> : null}
+      {open ? (
+        <div className="app-dock__detail" id="run-detail">
+          <StepRows run={latest} />
+          <RunLog runId={latest.id} running={running} />
+          {latest.errors.length > 0 ? <ul className="app-issues">{latest.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
+        </div>
+      ) : null}
+      <div className="app-dock__bar">
+        <button type="button" className="app-dock__toggle" aria-expanded={open} aria-controls="run-detail" onClick={() => setOpen((o) => !o)}>
+          {running ? <span role="status" className="app-dock__state"><span className="ui-spinner" aria-hidden /><span className="ui-sr-only">진행 중</span></span> : <Badge tone={runStatusTone[latest.status]}>{runStatusLabel[latest.status]}</Badge>}
+          <span className="app-dock__title">{title}</span>
+          <span className="app-dock__now">{running ? nowText : `단계 ${done}/${total}, 새로 더한 공고 ${added}건`}</span>
+          {running && total > 0 ? <span className="app-dock__count">{done}/{total}</span> : null}
+          <CaretUp size={16} className="app-dock__caret" aria-hidden />
+          <span className="ui-sr-only">{open ? '자세히 접기' : '자세히 보기'}</span>
+        </button>
+        <SaveStatus state={save.state} />
+        {running
           ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void save.run(() => api.stopRun(latest.id), '멈췄습니다')}><Pause size={14} aria-hidden />멈추기</button>
           : <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label="닫기" onClick={() => setHidden(latest.id)}><X size={14} /></button>}
       </div>
-      {latest.steps.length > 0 ? (
-        <div className="ui-progress-field">
-          <div className="ui-progress-field__head"><span className="ui-progress-field__label">{latest.steps.length}개 중 {done}개 끝남</span><span className="ui-progress-field__value">새로 더한 것 {added}건</span></div>
-          <div className="ui-progress" role="progressbar" aria-valuemin={0} aria-valuemax={latest.steps.length} aria-valuenow={done} style={{ ['--_v' as string]: latest.steps.length ? done / latest.steps.length : 0 }}><div className="ui-progress__bar" /></div>
-        </div>
-      ) : null}
-      <StepRows run={latest} />
-      <RunLog runId={latest.id} running={latest.status === 'running'} />
-      {latest.errors.length > 0 ? <ul className="app-issues">{latest.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
-      <SaveStatus state={save.state} />
     </section>
   )
 }
@@ -172,15 +191,15 @@ function StepRows({ run }: { run: Run }) {
   const label = { pending: '기다림', running: '하는 중', done: '끝남', failed: '실패', skipped: '건너뜀' } as const
   const tone = { pending: 'neutral', running: 'info', done: 'success', failed: 'danger', skipped: 'neutral' } as const
   return (
-    <div>
-      {run.steps.map((s) => (
-        <div key={s.skill} style={{ display: 'grid', gridTemplateColumns: '200px 96px minmax(0,1fr)', gap: 16, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--border)', font: '400 14px/20px var(--font-sans)' }}>
-          <span style={{ fontWeight: 500 }}>{s.skill}</span>
+    <ol className="app-steps">
+      {run.steps.map((s, i) => (
+        <li className="app-steps__row" key={`${s.phase ?? ''}-${s.skill}-${i}`}>
+          <span className="app-steps__name">{stepName(s)}</span>
           <span><Badge tone={tone[s.status]}>{label[s.status]}</Badge></span>
-          <span style={{ color: 'var(--text-2)' }}>{s.note || (s.added || s.updated ? `더함 ${s.added}, 고침 ${s.updated}` : '')}</span>
-        </div>
+          <span className="app-steps__note">{s.note || (s.added || s.updated ? `더함 ${s.added}, 고침 ${s.updated}` : '')}</span>
+        </li>
       ))}
-    </div>
+    </ol>
   )
 }
 
