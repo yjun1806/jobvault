@@ -93,14 +93,23 @@ function openBrowser(target: string) {
 const state = await running()
 if (state === 'jobvault') {
   say(`이미 켜져 있습니다: ${url}`)
-  openBrowser(url)
+  const health = (await (await fetch(`${url}/api/health`)).json()) as { clients?: number }
+  if ((health.clients ?? 0) > 0) say('열려 있는 창이 있어서 새 창은 열지 않습니다.')
+  else openBrowser(url)
   process.exit(0)
 }
 if (state === 'other') die(`${port}번 포트를 다른 프로그램이 쓰고 있습니다. ./jobvault --port 4787 처럼 다른 번호로 열어 주세요.`)
 
 process.env.JOBVAULT_PORT = String(port)
 const { startServer } = await import('../src/server/main.ts')
+const { connectedClients } = await import('../src/server/app.ts')
 startServer({ port, quiet: true })
 say(`열었습니다: ${url}`)
 say('끄려면 이 창에서 Ctrl+C 를 누르세요.')
-openBrowser(url)
+// 전에 열어 둔 창이 있으면 몇 초 안에 다시 붙어서 스스로 새로고침한다. 붙는 창이 없을 때만 새 창을 연다
+if (!values['no-open']) {
+  const until = Date.now() + 4000
+  while (connectedClients() === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 200))
+  if (connectedClients() > 0) say('열려 있던 창을 새로고침했습니다.')
+  else openBrowser(url)
+}

@@ -9,6 +9,11 @@ import { mountWriteApi, mountRunApi } from './api.ts'
 
 export const APP_NAME = 'jobvault'
 
+// 이번에 켜진 서버를 가리키는 값과, 지금 붙어 있는 화면 수(실행 스크립트가 창을 새로 열지 정할 때 쓴다)
+const BOOT = `${Date.now()}`
+let liveClients = 0
+export const connectedClients = () => liveClients
+
 export function createApp(vault: Vault, opts: { webDir: string; version: string; repoRoot: string }) {
   const app = new Hono()
 
@@ -24,7 +29,7 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
   mountWriteApi(app, vault.root, opts.repoRoot)
   mountRunApi(app, vault.root, opts.repoRoot)
 
-  app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root }))
+  app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root, boot: BOOT, clients: liveClients }))
 
   app.get('/api/state', (c) => c.json(vault.snapshot()))
 
@@ -36,11 +41,14 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
         queue.push(e)
         wake?.()
       })
+      liveClients++
       stream.onAbort(() => {
+        liveClients--
         off()
         wake?.()
       })
-      await stream.writeSSE({ event: 'hello', data: '{}' })
+      // boot: 서버가 새로 켜졌는지 화면이 알아보는 값. retry: 끊기면 1초 뒤 다시 붙는다
+      await stream.writeSSE({ event: 'hello', data: JSON.stringify({ boot: BOOT }), retry: 1000 })
       while (!stream.aborted) {
         if (queue.length === 0) {
           // 30초마다 살아 있음을 알린다(연결이 끊긴 것을 화면이 알 수 있게)

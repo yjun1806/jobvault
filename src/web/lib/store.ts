@@ -53,9 +53,17 @@ function start() {
   if (started) return
   started = true
   void load()
+  let boot: string | null = null
   const connect = () => {
     const es = new EventSource('/api/events')
-    es.addEventListener('hello', () => {
+    es.addEventListener('hello', (ev) => {
+      const b = (JSON.parse((ev as MessageEvent).data) as { boot?: string }).boot ?? null
+      // 서버가 새로 켜졌으면 화면 코드도 바뀌었을 수 있으니 통째로 새로 읽는다
+      if (boot && b && b !== boot) {
+        window.location.reload()
+        return
+      }
+      boot = b
       set({ live: true })
       void load() // 끊겼다 다시 붙으면 그사이 바뀐 것을 받는다
     })
@@ -73,8 +81,8 @@ function start() {
     })
     es.onerror = () => {
       set({ live: false })
-      es.close()
-      setTimeout(connect, 2000)
+      // 브라우저가 스스로 다시 붙는다(뒤에 숨은 탭에서도). 아주 끊긴 경우에만 새로 연다
+      if (es.readyState === EventSource.CLOSED) setTimeout(connect, 1000)
     }
   }
   connect()
