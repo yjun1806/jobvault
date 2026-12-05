@@ -6,7 +6,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   root: 'src/web',
   plugins: [react()],
-  build: { outDir: '../../dist/web', emptyOutDir: true },
+  // 지도 화면(maplibre)은 지도에 들어갈 때만 따로 받는 큰 파일이다(약 1.1MB). 내 컴퓨터에서만 여니 경고 기준을 그에 맞춘다
+  build: { outDir: '../../dist/web', emptyOutDir: true, chunkSizeWarningLimit: 1200 },
   server: {
     host: '127.0.0.1',
     port: 4778,
