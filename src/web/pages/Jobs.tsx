@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
-import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt } from '@phosphor-icons/react'
+import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut } from '@phosphor-icons/react'
+import { Drawer, DSection } from '../components/Drawer.tsx'
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus, Segmented } from '../components/forms.tsx'
 import { todayIso } from '../lib/format.ts'
 import type { Job, VaultState } from '../lib/types.ts'
-import { Badge, Fit, Meta, Chips, Empty } from '../components/ui.tsx'
+import { Badge, Fit, Chips, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
 import { employmentLabel, remoteLabel, triageLabel } from '../lib/labels.ts'
@@ -51,7 +52,6 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
       <div className="app-head">
         <div className="app-head__text">
           <h2 className="ui-heading ui-heading--1">공고 {all.length}건</h2>
-          <p>같은 공고가 여러 사이트에 있으면 한 줄에 출처가 여러 개 붙습니다.</p>
         </div>
         {all.some((j) => { const f = jobFlags(j); return f.isNew || f.isUp }) ? (
           <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void api.markAllViewed()}>NEW, UP 모두 본 것으로</button>
@@ -116,28 +116,8 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   )
 }
 
-// 공고 상세: 사이트 전체를 덮는 오른쪽 서랍. 바깥을 누르거나 Esc로 닫는다(목록 주소로 돌아간다)
+// 공고 상세: 왼쪽은 공고 내용, 오른쪽은 내 판단(분류, 적합도, 메모, 지원)
 function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
-  const box = useRef<HTMLElement>(null)
-  const close = () => { window.location.hash = href('jobs') }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    const prev = document.documentElement.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    window.addEventListener('keydown', onKey)
-    return () => { window.removeEventListener('keydown', onKey); document.documentElement.style.overflow = prev }
-  }, [])
-  useEffect(() => { box.current?.focus() }, [job.id])
-  return (
-    <div className="ui-overlay ui-overlay--drawer" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-      <section className="ui-drawer app-jobdrawer" role="dialog" aria-modal="true" aria-labelledby="job-title" tabIndex={-1} ref={box}>
-        <JobDetail job={job} state={state} />
-      </section>
-    </div>
-  )
-}
-
-function JobDetail({ job, state }: { job: Job; state: VaultState }) {
   const company = state.companies[job.companyId]
   const flags = jobFlags(job)
   const changeFields = flags.isUp ? job.change!.fields : null
@@ -146,76 +126,80 @@ function JobDetail({ job, state }: { job: Job; state: VaultState }) {
     if (flags.isNew || flags.isUp) void api.markViewed(job.id).catch(() => {})
   }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const soon = job.deadline.date ? daysUntil(job.deadline.date) : null
+  const deadline = job.deadline.date ? `${monthDay(job.deadline.date)}${soon !== null && soon >= 0 ? ` (${soon}일 남음)` : ''}` : job.deadline.rolling ? '상시' : null
   return (
-    <>
-      <div className="app-panel__head">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+    <Drawer closeHref={href('jobs')} labelledBy="job-title" focusKey={job.id}>
+      <header className="app-dhead">
+        <div className="app-dhead__line">
           {job.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}
-          {soon !== null && soon >= 0 && soon <= 7 ? <Badge tone="warning">마감 {soon}일 남음</Badge> : null}
           {flags.isClosed ? <Badge>마감</Badge> : null}
           {changeFields ? <Badge tone="info">바뀐 곳: {changeFields.join(', ')}</Badge> : null}
           <span style={{ flex: 1 }} />
-          <a className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" href={href('jobs')} aria-label="상세 닫기"><X size={16} /></a>
+          <a className="ui-drawer__close" href={href('jobs')} aria-label="상세 닫기"><X size={20} /></a>
         </div>
-        <h3 className="ui-heading ui-heading--2" id="job-title">{job.title}</h3>
-        <div style={{ color: 'var(--text-2)', fontSize: 14 }}>
+        <h3 className="app-dhead__title" id="job-title">{job.title}</h3>
+        <p className="app-dhead__sub">
           <a href={href('companies', job.companyId)}>{company?.name ?? job.companyId}</a>
           {job.location.text ? `, ${job.location.text}` : ''}
           {company?.commute ? `, 출퇴근 ${company.commute.minutes}분` : ''}
+        </p>
+      </header>
+      <div className="ui-drawer__body app-dbody">
+        <div className="app-dmain">
+          {job.summary ? <p className="app-dlead">{job.summary}</p> : null}
+          <dl className="app-facts">
+            <Fact k="경력" v={experienceText(job.experience)} />
+            <Fact k="고용 형태" v={employmentLabel[job.employmentType]} />
+            <Fact k="근무" v={remoteLabel[job.remote]} />
+            <Fact k="연봉" v={job.salaryText} />
+            <Fact k="마감" v={deadline} warn={soon !== null && soon >= 0 && soon <= 7} />
+            <Fact k="찾은 때" v={monthDayTime(job.createdAt)} />
+          </dl>
+          <DSection title="주요 업무">
+            {job.duties === null ? <p className="app-muted">아직 읽지 않았습니다. 다음 「공고 업데이트」 때 채웁니다.</p>
+              : job.duties.length === 0 ? <p className="app-muted">공고에 따로 적혀 있지 않습니다.</p>
+              : <ul className="app-dlist">{job.duties.map((r) => <li key={r}>{r}</li>)}</ul>}
+          </DSection>
+          {job.requirements.length > 0 ? <DSection title="자격 요건"><ul className="app-dlist">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul></DSection> : null}
+          {job.preferred.length > 0 ? <DSection title="우대 사항"><ul className="app-dlist">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></DSection> : null}
+          {job.stack.length > 0 ? <DSection title="기술"><Chips items={job.stack} /></DSection> : null}
         </div>
-        <TriageControl job={job} />
-      </div>
-      <div className="ui-drawer__body app-jobdrawer__body">
-        {job.fit ? (
-          <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <h4 className="ui-heading ui-heading--3" style={{ margin: 0 }}>적합도</h4>
-              <Fit score={job.fit.score} />
-            </div>
-            <ul className="app-reasons app-reasons--plus">{job.fit.reasons.map((r) => <li key={r}><CheckCircle size={16} className="ui-icon" aria-hidden />{r}</li>)}</ul>
-            {job.fit.gaps.length > 0 ? <ul className="app-reasons app-reasons--minus">{job.fit.gaps.map((r) => <li key={r}><WarningCircle size={16} className="ui-icon" aria-hidden />{r}</li>)}</ul> : null}
-          </section>
-        ) : <p className="app-muted">아직 적합도를 매기지 않았습니다.</p>}
-
-        <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h4 className="ui-heading ui-heading--3" style={{ margin: 0 }}>공고 요약</h4>
-          {job.summary ? <p style={{ margin: 0 }}>{job.summary}</p> : null}
-          <Meta items={[
-            ['경력', experienceText(job.experience)],
-            ['고용 형태', employmentLabel[job.employmentType]],
-            ['근무', remoteLabel[job.remote]],
-            ['연봉', job.salaryText],
-            ['기술', <Chips items={job.stack} />],
-            ['마감', job.deadline.date ? monthDay(job.deadline.date) : job.deadline.rolling ? '상시' : null],
-            ['찾은 때', monthDayTime(job.createdAt)],
-          ]} />
-        </section>
-
-        {job.requirements.length > 0 || job.preferred.length > 0 ? (
-          <div className="app-jobdrawer__cols">
-            {job.requirements.length > 0 ? (
-              <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>자격 요건</h4><ul className="app-exp__list">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul></section>
-            ) : null}
-            {job.preferred.length > 0 ? (
-              <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>우대 사항</h4><ul className="app-exp__list">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></section>
-            ) : null}
+        <aside className="app-drail" aria-label="내 판단">
+          <DSection title="내 분류">
+            <TriageControl job={job} />
+          </DSection>
+          <DSection title="적합도" aside={job.fit ? <Fit score={job.fit.score} /> : null}>
+            {job.fit ? (
+              <>
+                <ul className="app-reasons app-reasons--plus">{job.fit.reasons.map((r) => <li key={r}><CheckCircle size={16} className="ui-icon" aria-hidden />{r}</li>)}</ul>
+                {job.fit.gaps.length > 0 ? <ul className="app-reasons app-reasons--minus">{job.fit.gaps.map((r) => <li key={r}><WarningCircle size={16} className="ui-icon" aria-hidden />{r}</li>)}</ul> : null}
+              </>
+            ) : <p className="app-muted">아직 매기지 않았습니다.</p>}
+          </DSection>
+          <NoteEditor key={job.id} job={job} />
+          <div className="app-drail__actions">
+            <ApplyButton job={job} state={state} />
+            {job.sources.map((s) => <a key={s.url} className="ui-btn ui-btn--secondary" href={s.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={16} aria-hidden />{s.site}에서 원문 보기</a>)}
           </div>
-        ) : null}
-        <NoteEditor key={job.id} job={job} />
+        </aside>
       </div>
-      <div className="ui-drawer__foot">
-        {job.sources.map((s) => <a key={s.url} className="ui-btn ui-btn--secondary" href={s.url} target="_blank" rel="noreferrer noopener">{s.site} 원문 ↗</a>)}
-        <span style={{ flex: 1 }} />
-        <ApplyButton job={job} state={state} />
-      </div>
-    </>
+    </Drawer>
+  )
+}
+
+function Fact({ k, v, warn }: { k: string; v: string | null; warn?: boolean }) {
+  return (
+    <div className="app-facts__item">
+      <dt>{k}</dt>
+      <dd data-warn={warn ? 'true' : undefined}>{v || '—'}</dd>
+    </div>
   )
 }
 
 function TriageControl({ job }: { job: Job }) {
   const save = useSave()
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
       <Segmented label="이 공고를 어떻게 할까요" value={job.triage === 'new' ? ('' as Job['triage']) : job.triage}
         options={[['interested', '관심', <BookmarkSimple size={16} aria-hidden />], ['later', '보류', <Clock size={16} aria-hidden />], ['skipped', '제외', <Prohibit size={16} aria-hidden />]]}
         onChange={(v) => void save.run(() => api.patchJob(job.id, { triage: v }), `${triageLabel[v]}로 저장했습니다`)} />
@@ -240,7 +224,7 @@ function NoteEditor({ job }: { job: Job }) {
 function ApplyButton({ job, state }: { job: Job; state: VaultState }) {
   const save = useSave()
   const existing = Object.values(state.applications).find((a) => a.jobId === job.id)
-  if (existing) return <a className="ui-btn ui-btn--secondary" href={href('applications', existing.id)}>지원 기록 보기</a>
+  if (existing) return <a className="ui-btn ui-btn--primary" href={href('applications', existing.id)}>지원 기록 보기</a>
   return (
     <>
       <SaveStatus state={save.state} />

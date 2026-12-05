@@ -271,14 +271,53 @@
     .app-steps__note { grid-column: 1 / -1; }
   }
 
-  /* 공고 상세: 사이트 전체를 덮는 오른쪽 서랍 */
-  .app-jobdrawer.ui-drawer { --_w: 880px; }
-  .app-jobdrawer .app-panel__head { flex: none; padding: var(--space-20) var(--space-32) var(--space-16); }
-  .app-jobdrawer__body.ui-drawer__body { display: flex; flex-direction: column; gap: var(--space-24); padding: var(--space-24) var(--space-32); color: var(--text); }
-  .app-jobdrawer .ui-drawer__foot { justify-content: flex-start; padding-inline: var(--space-32); }
-  .app-jobdrawer__cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-24); }
-  @media (max-width: 600px) {
-    .app-jobdrawer .app-panel__head, .app-jobdrawer__body.ui-drawer__body, .app-jobdrawer .ui-drawer__foot { padding-inline: var(--space-16); }
+  /* 상세 서랍(공고, 회사): 왼쪽은 읽는 칸, 오른쪽은 내 판단과 정보 칸 */
+  .app-drawer.ui-drawer { --_w: 960px; }
+  .app-dhead { flex: none; display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-16) var(--space-32) var(--space-20); border-bottom: 1px solid var(--border); }
+  .app-dhead__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-height: var(--control-sm); }
+  .app-dhead__title { margin: 0; font: 600 24px/32px var(--font-display); letter-spacing: -0.02em; color: var(--text); text-wrap: balance; }
+  .app-dhead__sub { margin: 0; font: 400 15px/24px var(--font-sans); color: var(--text-2); }
+  .app-dhead__sub a { color: var(--accent-text); font-weight: 500; }
+  .app-dbody.ui-drawer__body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; padding: 0; color: var(--text); }
+  .app-dmain { display: flex; flex-direction: column; gap: var(--space-28, 28px); padding: var(--space-24) var(--space-32) var(--space-48); min-width: 0; }
+  .app-drail { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-24); padding: var(--space-24); border-left: 1px solid var(--border); background: var(--bg-subtle); min-height: 100%; box-sizing: border-box; }
+  .app-drail__actions { display: flex; flex-direction: column; gap: var(--space-8); }
+  .app-drail__actions .ui-btn { justify-content: center; }
+  .app-dsec { display: flex; flex-direction: column; gap: var(--space-10, 10px); }
+  .app-dsec__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .app-dsec__title { margin: 0; font: 600 14px/20px var(--font-sans); color: var(--text); }
+  .app-dlead { margin: 0; font: 400 16px/26px var(--font-sans); color: var(--text); }
+  .app-dlist { margin: 0; padding-left: var(--space-20); display: flex; flex-direction: column; gap: var(--space-6); font: 400 15px/24px var(--font-sans); color: var(--text); }
+  .app-dlist li::marker { color: var(--text-3); }
+  .app-dnote { margin: 0; font: 400 13px/20px var(--font-sans); color: var(--text-2); }
+  .app-facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .app-facts__item { padding: var(--space-12) var(--space-16) var(--space-12) 0; display: flex; flex-direction: column; gap: var(--space-2); }
+  .app-facts__item:nth-child(n+4) { border-top: 1px solid var(--border); }
+  .app-facts dt { font: 500 12px/16px var(--font-sans); color: var(--text-3); }
+  .app-facts dd { margin: 0; font: 500 15px/22px var(--font-sans); color: var(--text); }
+  .app-facts dd[data-warn] { color: var(--warning-text); }
+  .app-verdicts--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .app-djobs { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+  .app-djobs li { border-bottom: 1px solid var(--border); }
+  .app-djobs__row { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: var(--space-16); align-items: center; padding: var(--space-10, 10px) var(--space-4); color: var(--text); text-decoration: none; }
+  .app-djobs__row:hover { background: var(--surface-hover); }
+  .app-djobs__title { font: 500 14px/20px var(--font-sans); }
+  .app-djobs__due { font: 400 13px/20px var(--font-sans); color: var(--text-2); }
+  .app-dresearch { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-8); }
+  .app-dresearch li { display: flex; align-items: center; gap: var(--space-8); font: 400 13px/20px var(--font-sans); }
+  .app-dresearch__name { flex: 1; font-weight: 500; }
+  .app-dresearch__at { color: var(--text-3); font-size: 12px; }
+  .app-drail .ui-metadata { --_key-width: 64px; }
+  @media (max-width: 760px) {
+    .app-dbody.ui-drawer__body { grid-template-columns: minmax(0, 1fr); }
+    .app-drail { position: static; order: -1; border-left: 0; border-bottom: 1px solid var(--border); min-height: 0; }
+    .app-dhead, .app-dmain { padding-inline: var(--space-16); }
+    .app-drail { padding-inline: var(--space-16); }
+    .app-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .app-facts__item:nth-child(n+3) { border-top: 1px solid var(--border); }
+    .app-verdicts--3 { grid-template-columns: minmax(0, 1fr); }
+    .app-verdicts--3 .app-verdict { border-left: 0; border-top: 1px solid var(--border); }
+    .app-verdicts--3 .app-verdict:first-child { border-top: 0; }
   }
 
   /* 지도 */
