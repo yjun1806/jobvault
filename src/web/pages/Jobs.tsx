@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut } from '@phosphor-icons/react'
-import { Drawer, DSection } from '../components/Drawer.tsx'
+import { Drawer, DSection, PeekLink } from '../components/Drawer.tsx'
 import { api } from '../lib/api.ts'
-import { useSave, useDebounced, SaveStatus, Segmented } from '../components/forms.tsx'
+import { useSave, useDebounced, SaveStatus } from '../components/forms.tsx'
 import { todayIso } from '../lib/format.ts'
 import type { Job, VaultState } from '../lib/types.ts'
 import { Badge, Fit, Chips, Empty } from '../components/ui.tsx'
@@ -12,6 +12,7 @@ import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
 import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
 import { Commute } from '../components/CommuteLazy.tsx'
+import { placeLine } from '../lib/access.ts'
 
 type Filter = 'new' | 'interested' | 'later' | 'skipped' | 'all'
 type Sort = 'fit' | 'due' | 'recent'
@@ -95,7 +96,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                       <td>
                         <a className="app-link" href={href('jobs', j.id)}>
                           <span className="ui-table__primary">{j.title} <JobFlags job={j} /></span>
-                          <span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span>
+                          <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
                         </a>
                       </td>
                       <td className="app-wide-only">{experienceText(j.experience)}</td>
@@ -112,13 +113,13 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
         </div>
 
       </div>
-      {selected ? <JobDrawer job={selected} state={state} /> : null}
+      {selected ? <JobDrawer job={selected} state={state} onClose={() => { window.location.hash = href('jobs') }} /> : null}
     </>
   )
 }
 
 // 공고 상세: 왼쪽은 공고 내용, 오른쪽은 내 판단(분류, 적합도, 메모, 지원)
-function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
+export function JobDrawer({ job, state, onClose, level }: { job: Job; state: VaultState; onClose: () => void; level?: number }) {
   const company = state.companies[job.companyId]
   const flags = jobFlags(job)
   const changeFields = flags.isUp ? job.change!.fields : null
@@ -129,19 +130,19 @@ function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
   const soon = job.deadline.date ? daysUntil(job.deadline.date) : null
   const deadline = job.deadline.date ? `${monthDay(job.deadline.date)}${soon !== null && soon >= 0 ? ` (${soon}일 남음)` : ''}` : job.deadline.rolling ? '상시' : null
   return (
-    <Drawer closeHref={href('jobs')} labelledBy="job-title" focusKey={job.id}>
+    <Drawer onClose={onClose} level={level} labelledBy={`job-title-${job.id}`} focusKey={job.id}>
       <header className="app-dhead">
         <div className="app-dhead__line">
           {job.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}
           {flags.isClosed ? <Badge>마감</Badge> : null}
           {changeFields ? <Badge tone="info">바뀐 곳: {changeFields.join(', ')}</Badge> : null}
           <span style={{ flex: 1 }} />
-          <a className="ui-drawer__close" href={href('jobs')} aria-label="상세 닫기"><X size={20} /></a>
+          <button type="button" className="ui-drawer__close" aria-label="상세 닫기" onClick={onClose}><X size={20} /></button>
         </div>
-        <h3 className="app-dhead__title" id="job-title">{job.title}</h3>
+        <h3 className="app-dhead__title" id={`job-title-${job.id}`}>{job.title}</h3>
         <p className="app-dhead__sub">
-          <a href={href('companies', job.companyId)}>{company?.name ?? job.companyId}</a>
-          {job.location.text ? `, ${job.location.text}` : ''}
+          <PeekLink item={{ kind: 'company', id: job.companyId }} href={href('companies', job.companyId)}>{company?.name ?? job.companyId}</PeekLink>
+          {placeLine(job.location.text, company) ? `, ${placeLine(job.location.text, company)}` : ''}
           {company?.commute ? `, 출퇴근 ${company.commute.minutes}분` : ''}
         </p>
       </header>
@@ -165,7 +166,7 @@ function JobDrawer({ job, state }: { job: Job; state: VaultState }) {
           {job.preferred.length > 0 ? <DSection title="우대 사항"><ul className="app-dlist">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></DSection> : null}
           {job.stack.length > 0 ? <DSection title="기술"><Chips items={job.stack} /></DSection> : null}
           {company ? (
-            <DSection title="회사" aside={<a className="app-dsec__more" href={href('companies', company.id)}>회사 정보 전체 보기</a>}>
+            <DSection title="회사" aside={<PeekLink className="app-dsec__more" item={{ kind: 'company', id: company.id }} href={href('companies', company.id)}>회사 정보 전체 보기</PeekLink>}>
               <div className="app-dco">
                 <div className="app-dco__name">{company.name}{company.industry.length ? <span>{company.industry.join(', ')}</span> : null}</div>
                 {company.summary ? <p className="app-dnote">{company.summary}</p> : null}
@@ -213,11 +214,21 @@ function Fact({ k, v, warn }: { k: string; v: string | null; warn?: boolean }) {
 
 function TriageControl({ job }: { job: Job }) {
   const save = useSave()
+  const opts = [['interested', '관심', BookmarkSimple], ['later', '보류', Clock], ['skipped', '제외', Prohibit]] as const
+  // 고른 분류를 다시 누르면 분류 전으로 돌린다
+  const pick = (v: Job['triage']) => {
+    const next = job.triage === v ? 'new' : v
+    void save.run(() => api.patchJob(job.id, { triage: next }), next === 'new' ? '분류를 풀었습니다' : `${triageLabel[next]}로 저장했습니다`)
+  }
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-      <Segmented label="이 공고를 어떻게 할까요" value={job.triage === 'new' ? ('' as Job['triage']) : job.triage}
-        options={[['interested', '관심', <BookmarkSimple size={16} aria-hidden />], ['later', '보류', <Clock size={16} aria-hidden />], ['skipped', '제외', <Prohibit size={16} aria-hidden />]]}
-        onChange={(v) => void save.run(() => api.patchJob(job.id, { triage: v }), `${triageLabel[v]}로 저장했습니다`)} />
+    <div className="app-triage">
+      <div className="app-triage__btns" role="group" aria-label="이 공고를 어떻게 할까요">
+        {opts.map(([v, label, Icon]) => (
+          <button type="button" key={v} className="ui-btn ui-btn--secondary ui-btn--sm app-triage__btn" data-kind={v} aria-pressed={job.triage === v} onClick={() => pick(v)}>
+            <Icon size={16} weight={job.triage === v ? 'fill' : 'regular'} aria-hidden />{label}
+          </button>
+        ))}
+      </div>
       <SaveStatus state={save.state} />
     </div>
   )

@@ -74,6 +74,7 @@ function Steps({ legs, from }: { legs: Leg[]; from: string }) {
           <div className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--line" /><span className="app-steps2__name">{l.board?.name ?? '타는 곳'}</span><span className="app-steps2__chip">{l.mode === 'bus' ? <Bus size={12} aria-hidden /> : <Train size={12} aria-hidden />}{legName(l)}</span><span className="app-steps2__meta">승차</span></div>
           <div className="app-steps2__track"><span className="app-steps2__rail app-steps2__rail--line" /><span>{l.minutes}분</span></div>
           <div className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--line" /><span className="app-steps2__name">{l.alight?.name ?? '내리는 곳'}</span><span className="app-steps2__meta">하차</span></div>
+          {l.exit ? <div className="app-steps2__exit">{l.exit.name.replace(/^.*?역\s*/, '')}로 나가기</div> : null}
         </li>
       ))}
       <li className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--end"><Buildings size={12} weight="fill" aria-hidden /></span><span className="app-steps2__name">회사</span><span className="app-steps2__meta">도착</span></li>
@@ -83,77 +84,103 @@ function Steps({ legs, from }: { legs: Leg[]; from: string }) {
 
 function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | null; to: LngLat | null; fromLabel: string }) {
   const box = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<maplibregl.Map | null>(null)
+  const views = useRef<{ all: maplibregl.LngLatBounds | null; near: maplibregl.LngLatBounds | null }>({ all: null, near: null })
+  const [view, setView] = useState<'all' | 'near'>('all')
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     if (!box.current) return
     const start = home ?? legs.find((l) => l.board?.coords)?.board?.coords ?? to
     if (!start) return
     const m = new maplibregl.Map({ container: box.current, style: STYLE, center: [start.lng, start.lat], zoom: 11, attributionControl: { compact: true }, cooperativeGestures: true })
+    mapRef.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.on('error', (e: { error?: { message?: string } }) => { if (String(e.error?.message ?? '').includes('Failed to fetch')) setFailed(true) })
     const ro = new ResizeObserver(() => m.resize())
     ro.observe(box.current)
 
-    // 구간 선: 탈 것은 타는 역 → 내리는 역, 걷기는 앞 지점 → 다음 지점(점선)
-    const pts: { at: LngLat; leg: Leg }[] = []
+    // 구간 선: 저장된 모양(path)이 있으면 그대로(지하철은 선로, 걷기는 걷는 길), 없으면 앞뒤 지점을 곧게 잇는다
+    const pts: { at: LngLat; leg: Leg; name: string }[] = []
     const features: Feature[] = []
+    const all = new maplibregl.LngLatBounds()
+    const add = (p: LngLat) => all.extend([p.lng, p.lat])
     let prev: LngLat | null = home
     legs.forEach((l, i) => {
-      if (l.mode === 'walk') {
+      const walkLeg = l.mode === 'walk'
+      if (l.path && l.path.length > 1) {
+        features.push({ type: 'Feature', properties: { color: lineColor(l), dashed: walkLeg }, geometry: { type: 'LineString', coordinates: l.path } })
+        for (const [lng, lat] of l.path) add({ lat, lng })
+      } else if (walkLeg) {
         const next = legs.slice(i + 1).find((x) => x.board?.coords)?.board?.coords ?? to
         if (prev && next) features.push(line([prev, next], lineColor(l), true))
-        prev = next
+      } else if (l.board?.coords && l.alight?.coords) {
+        features.push(line([l.board.coords, l.alight.coords], lineColor(l), false))
+      }
+      if (!walkLeg) {
+        if (l.board?.coords) pts.push({ at: l.board.coords, leg: l, name: l.board.name })
+        if (l.alight?.coords) pts.push({ at: l.alight.coords, leg: l, name: l.alight.name })
+        prev = l.exit?.coords ?? l.alight?.coords ?? prev
       } else {
-        const a = l.board?.coords ?? prev
-        const b = l.alight?.coords ?? null
-        if (prev && a && (prev.lat !== a.lat || prev.lng !== a.lng)) features.push(line([prev, a], lineColor({ ...l, mode: 'walk' }), true))
-        if (a && b) features.push(line([a, b], lineColor(l), false))
-        if (l.board?.coords) pts.push({ at: l.board.coords, leg: l })
-        if (l.alight?.coords) pts.push({ at: l.alight.coords, leg: l })
-        prev = b ?? a
+        prev = legs.slice(i + 1).find((x) => x.board?.coords)?.board?.coords ?? to
       }
     })
     if (legs.length === 0 && home && to) features.push(line([home, to], '#8a8f98', true))
 
     const markers: maplibregl.Marker[] = []
-    const pin = (at: LngLat, el: HTMLElement) => markers.push(new maplibregl.Marker({ element: el }).setLngLat([at.lng, at.lat]).addTo(m))
+    const pin = (at: LngLat, el: HTMLElement) => { markers.push(new maplibregl.Marker({ element: el }).setLngLat([at.lng, at.lat]).addTo(m)); add(at) }
+    const tag = (cls: string, text: string, color?: string) => {
+      const el = document.createElement('div')
+      el.className = cls
+      if (color) el.style.setProperty('--_c', color)
+      el.textContent = text
+      return el
+    }
     const seen = new Set<string>()
     for (const p of pts) {
-      const name = p.leg.board?.coords === p.at ? p.leg.board!.name : p.leg.alight!.name
-      if (seen.has(name)) continue
-      seen.add(name)
-      const el = document.createElement('div')
-      el.className = 'app-map-stn'
-      el.style.setProperty('--_c', lineColor(p.leg))
-      el.textContent = name
-      pin(p.at, el)
+      if (seen.has(p.name)) continue
+      seen.add(p.name)
+      pin(p.at, tag('app-map-stn', p.name, lineColor(p.leg)))
     }
-    if (home) { const el = document.createElement('div'); el.className = 'app-map-end app-map-end--home'; el.textContent = fromLabel; pin(home, el) }
-    if (to) { const el = document.createElement('div'); el.className = 'app-map-end'; el.textContent = '회사'; pin(to, el) }
+    const last = [...legs].reverse().find((l) => l.mode !== 'walk')
+    if (last?.exit?.coords) pin(last.exit.coords, tag('app-map-exit', last.exit.name.replace(/^.*?역\s*/, '')))
+    if (home) pin(home, tag('app-map-end app-map-end--home', fromLabel))
+    if (to) pin(to, tag('app-map-end', '회사'))
+
+    // 회사 근처: 회사, 내린 역과 출구, 마지막 걷는 길
+    const near = new maplibregl.LngLatBounds()
+    if (to) near.extend([to.lng, to.lat])
+    if (last?.alight?.coords) near.extend([last.alight.coords.lng, last.alight.coords.lat])
+    if (last?.exit?.coords) near.extend([last.exit.coords.lng, last.exit.coords.lat])
+    for (const [lng, lat] of legs.at(-1)?.mode === 'walk' ? legs.at(-1)!.path ?? [] : []) near.extend([lng, lat])
+    views.current = { all: all.isEmpty() ? null : all, near: near.isEmpty() ? null : near }
 
     m.on('load', () => {
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features } })
       m.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!', ['get', 'dashed']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 9 } })
       m.addLayer({ id: 'route-ride', type: 'line', source: 'route', filter: ['!', ['get', 'dashed']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 5 } })
-      m.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['get', 'dashed'], layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1, 1.6] } })
+      m.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['get', 'dashed'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#4b5563', 'line-width': 3.5, 'line-dasharray': [0.6, 1.4] } })
     })
-    // 모든 핀이 보이게 맞춘다. 서랍이 열리는 동안 틀 크기가 바뀌므로 다 그린 뒤에 한 번 더
-    const all = [home, to, ...pts.map((p) => p.at)].filter(Boolean) as LngLat[]
-    const fit = () => {
-      if (all.length < 2) return
-      const b = new maplibregl.LngLatBounds()
-      for (const p of all) b.extend([p.lng, p.lat])
-      m.resize()
-      m.fitBounds(b, { padding: 56, maxZoom: 14, duration: 0 })
-    }
+    // 서랍이 열리는 동안 틀 크기가 바뀌므로 다 그린 뒤에 한 번 더 맞춘다
+    const fit = () => { m.resize(); if (views.current.all) m.fitBounds(views.current.all, { padding: 56, maxZoom: 14, duration: 0 }) }
     fit()
     m.once('load', fit)
-    return () => { ro.disconnect(); for (const mk of markers) mk.remove(); m.remove() }
+    return () => { ro.disconnect(); for (const mk of markers) mk.remove(); m.remove(); mapRef.current = null }
   }, [legs, home, to, fromLabel])
+
+  const show = (v: 'all' | 'near') => {
+    setView(v)
+    const m = mapRef.current
+    const b = views.current[v]
+    if (m && b) m.fitBounds(b, v === 'near' ? { padding: 64, maxZoom: 17, duration: 600 } : { padding: 56, maxZoom: 14, duration: 600 })
+  }
   if (!home && !to) return null
   return (
     <div className="app-commute__map">
       <div ref={box} className="app-commute__canvas" role="region" aria-label="출퇴근 경로 지도" />
+      <div className="app-commute__views" role="group" aria-label="지도 보기">
+        <button type="button" aria-pressed={view === 'all'} onClick={() => show('all')}>전체 경로 보기</button>
+        <button type="button" aria-pressed={view === 'near'} onClick={() => show('near')} disabled={!to}>회사 근처 보기</button>
+      </div>
       {failed ? <p className="app-commute__failed">지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p> : null}
     </div>
   )

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Buildings, MagnifyingGlass, Question, X, ArrowsClockwise } from '@phosphor-icons/react'
 import type { Company, VaultState } from '../lib/types.ts'
 import { Badge, Empty, Fit, Meta, Chips } from '../components/ui.tsx'
-import { Drawer, DSection } from '../components/Drawer.tsx'
+import { Drawer, DSection, PeekLink } from '../components/Drawer.tsx'
 import { JobFlags } from '../components/JobFlags.tsx'
 import { href } from '../lib/router.ts'
 import { monthDay, relativeIso } from '../lib/format.ts'
@@ -77,7 +77,7 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
           {rows.length === 0 ? <Empty compact icon={MagnifyingGlass} title="찾는 회사가 없습니다" text="검색어를 지워 보세요." /> : null}
         </div>
       </div>
-      {selected ? <CompanyDrawer c={selected} state={state} /> : null}
+      {selected ? <CompanyDrawer c={selected} state={state} onClose={() => { window.location.hash = href('companies') }} /> : null}
     </>
   )
 }
@@ -89,7 +89,7 @@ function VerdictBadge({ v }: { v: Company['verdicts']['growth']['value'] }) {
 const RESEARCH_STATUS = { ok: ['success', '조사함'], 'not-found': ['neutral', '찾지 못함'], 'login-required': ['warning', '로그인 필요'], failed: ['danger', '실패'] } as const
 
 // 회사 상세: 왼쪽은 판단과 평, 이 회사 공고. 오른쪽은 기본 정보와 조사 기록
-function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
+export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state: VaultState; onClose: () => void; level?: number }) {
   const run = useRunAgent()
   const skills = useSkills()
   const jobs = Object.values(state.jobs).filter((j) => j.companyId === c.id && j.mergedInto === null)
@@ -97,15 +97,15 @@ function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
   const research = Object.entries(c.research)
   const skillLabel = (name: string) => skills?.find((s) => s.name === name)?.label ?? name.replace(/^company-/, '')
   return (
-    <Drawer closeHref={href('companies')} labelledBy="company-title" focusKey={c.id}>
+    <Drawer onClose={onClose} level={level} labelledBy={`company-title-${c.id}`} focusKey={c.id}>
       <header className="app-dhead">
         <div className="app-dhead__line">
           {c.industry.map((x) => <span className="ui-tag" key={x}>{x}</span>)}
           {c.funding ? <span className="ui-tag">{c.funding}</span> : null}
           <span style={{ flex: 1 }} />
-          <a className="ui-drawer__close" href={href('companies')} aria-label="상세 닫기"><X size={20} /></a>
+          <button type="button" className="ui-drawer__close" aria-label="상세 닫기" onClick={onClose}><X size={20} /></button>
         </div>
-        <h3 className="app-dhead__title" id="company-title">{c.name}</h3>
+        <h3 className="app-dhead__title" id={`company-title-${c.id}`}>{c.name}</h3>
         {c.summary ? <p className="app-dhead__sub">{c.summary}</p> : null}
       </header>
       <div className="ui-drawer__body app-dbody">
@@ -128,11 +128,11 @@ function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
               <ul className="app-djobs">
                 {jobs.map((j) => (
                   <li key={j.id}>
-                    <a className="app-djobs__row" href={href('jobs', j.id)}>
+                    <PeekLink className="app-djobs__row" item={{ kind: 'job', id: j.id }} href={href('jobs', j.id)}>
                       <span className="app-djobs__title">{j.title} <JobFlags job={j} /></span>
                       <span className="app-djobs__due">{j.deadline.date ? `${monthDay(j.deadline.date)} 마감` : j.deadline.rolling ? '상시' : ''}</span>
                       <Fit score={j.fit?.score} />
-                    </a>
+                    </PeekLink>
                   </li>
                 ))}
               </ul>

@@ -19,9 +19,10 @@ import { useRoute } from './lib/router.ts'
 import { Shell } from './components/Shell.tsx'
 import { Empty } from './components/ui.tsx'
 import { Today } from './pages/Today.tsx'
-import { Jobs } from './pages/Jobs.tsx'
+import { Jobs, JobDrawer } from './pages/Jobs.tsx'
 import { Applications } from './pages/Applications.tsx'
-import { Companies } from './pages/Companies.tsx'
+import { Companies, CompanyDrawer } from './pages/Companies.tsx'
+import { PeekProvider } from './components/Drawer.tsx'
 import { ApplicationDetail } from './pages/ApplicationDetail.tsx'
 import { Profile } from './pages/Profile.tsx'
 import { Sources } from './pages/Sources.tsx'
@@ -81,9 +82,17 @@ function App() {
 
   return (
     <RunProvider state={store.state}>
+      <PeekProvider render={(p, level, close) => {
+        const st = store.state
+        if (!st) return null
+        if (p.kind === 'job') { const job = st.jobs[p.id]; return job ? <JobDrawer job={job} state={st} onClose={close} level={level} /> : null }
+        const c = st.companies[p.id]
+        return c ? <CompanyDrawer c={c} state={st} onClose={close} level={level} /> : null
+      }}>
       <Shell page={page} title={TITLES[page]} state={store.state} live={store.live} dock={store.state ? <RunDock state={store.state} /> : null}>
         <ErrorBoundary key={page}>{body}</ErrorBoundary>
       </Shell>
+      </PeekProvider>
     </RunProvider>
   )
 }

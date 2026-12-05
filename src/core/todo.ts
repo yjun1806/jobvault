@@ -124,7 +124,7 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   // 출퇴근: 출발지가 있고, 주소는 있는데 시간이 없는 회사
   const prefs = readOpt<z.infer<typeof s.preferences>>(root, 'profile/preferences.json', s.preferences)
   const commute = prefs?.commute.from
-    ? pool.map((p) => p.c).filter((c) => c.address.text && (!c.commute || c.commute.legs.length === 0)).slice(0, LIMITS.commute).map((c) => ({ id: c.id, name: c.name, address: c.address.text! }))
+    ? pool.map((p) => p.c).filter((c) => c.address.text && (!c.commute || c.commute.legs.length === 0 || c.commute.legs.every((l) => l.path.length === 0))).slice(0, LIMITS.commute).map((c) => ({ id: c.id, name: c.name, address: c.address.text! }))
     : []
 
   const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length + commute.length > 0

@@ -15,7 +15,7 @@ jobvault:
 
 - 출발지: `data/profile/preferences.json`의 `commute.from`(역 이름 수준), 이동 수단은 `commute.mode`(transit 또는 car).
 - 도착지: `data/companies/<id>.json`의 `address.text`. 비어 있으면 회사 조사에서 주소부터 채운다.
-- 다시 재는 때: `commute`가 비었거나, `commute.legs`가 비었거나(경로를 남기기 전에 잰 것), 출발지(`commute.from`)가 지금 설정과 다르거나, 주소가 바뀌었을 때만. 그 밖에는 건너뛴다.
+- 다시 재는 때: `commute`가 비었거나, `commute.legs`가 비었거나 구간에 `path`가 하나도 없거나(경로 모양을 남기기 전에 잰 것), 출발지(`commute.from`)가 지금 설정과 다르거나, 주소가 바뀌었을 때만. 그 밖에는 건너뛴다.
 
 ## 재는 방법
 
@@ -25,7 +25,7 @@ jobvault:
    node .agents/skills/commute/scripts/naver-route.ts --from "합정역" --to "서울 강남구 역삼로3길 11" --mode transit
    ```
 
-   결과는 한 줄 JSON이다. `ok`가 true면 `minutes`(분), `route`(탈 것과 걷는 시간), `legs`(구간마다 탈 것, 노선, 시간, 타는 역과 내리는 역의 이름과 좌표), `url`(네이버 길찾기 주소), `toLabel`(지도가 알아들은 주소), `toCoords`와 `fromCoords`(지도에 찍을 좌표)를 쓴다.
+   결과는 한 줄 JSON이다. `ok`가 true면 `minutes`(분), `route`(탈 것과 걷는 시간), `legs`(구간마다 탈 것, 노선, 시간, 타는 역과 내리는 역의 이름과 좌표, 지도에 그릴 선 `path`, 마지막 하차 역의 회사 쪽 출구 `exit`), `url`(네이버 길찾기 주소), `toLabel`(지도가 알아들은 주소), `toCoords`와 `fromCoords`(지도에 찍을 좌표)를 쓴다.
 
 2. `toLabel`이 회사 주소와 다른 곳(다른 시, 다른 도로명)이면 결과를 버리고 주소를 더 정확히 해서 다시 잰다.
 

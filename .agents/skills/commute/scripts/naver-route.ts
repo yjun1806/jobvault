@@ -12,6 +12,7 @@
 // 사이트 화면이 바뀌면 고장 날 수 있다. 고칠 때는 이 파일을 .agents/skills.local/commute/scripts/ 로 복사해 그쪽을 고친다.
 import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
+import { shapeLegs } from './route-shape.ts'
 
 const { values } = parseArgs({
   options: { from: { type: 'string' }, to: { type: 'string' }, mode: { type: 'string', default: 'transit' } },
@@ -59,19 +60,24 @@ else {
   else {
     const url = "https://map.naver.com/p/directions/" + enc(a.token) + "/" + enc(b.token) + "/-/" + IN.mode;
     await page.goto(url, { timeout: 40000 });
-    await page.waitForTimeout(8000);
-    const raw = await page.evaluate(() => document.body.innerText);
-    const flat = raw.replace(/\\s+/g, " ");
-    const best = flat.match(/최적 ((\\d+)시간\\s?)?(\\d+)분/);
+    // 결과 목록이 늦게 뜨는 때가 있다. 「최적 N분」이 보일 때까지 2초마다 다시 본다(최대 30초)
+    let raw = "", flat = "", best = null;
+    for (let t = 0; t < 15 && !best; t++) {
+      await page.waitForTimeout(2000);
+      raw = await page.evaluate(() => document.body.innerText);
+      flat = raw.replace(/\\s+/g, " ");
+      best = [...flat.matchAll(/최적 (?:(\\d+)시간)?\\s?(?:(\\d+)분)?/g)].find((m) => m[1] || m[2]) || null;
+    }
     if (!best) { await done({ ok: false, step: "read-route", message: "길찾기 결과에서 「최적」 경로를 찾지 못했습니다", sample: flat.slice(0, 300) }); }
     else {
-      const minutes = Number(best[2] || 0) * 60 + Number(best[3]);
+      const minutes = Number(best[1] || 0) * 60 + Number(best[2] || 0);
       // 「최적」 경로 하나의 줄들: 시간, 요금, 구간(탈 것과 시간), 타는 곳(노선과 역), 하차 역. 다음 후보가 섞이지 않게 첫 「상세보기」까지만
+      const toMin = (t) => { const m = t.match(/^(?:(\\d+)시간)?\\s?(?:(\\d+)분)?$/); return m && (m[1] || m[2]) ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : null; };
       const L = raw.split("\\n").map((x) => x.trim()).filter(Boolean);
-      let i = L.findIndex((x, k) => x === "최적" && /^(\\d+시간\\s?)?\\d+분$/.test(L[k + 1] || ""));
+      let i = L.findIndex((x, k) => x === "최적" && toMin(L[k + 1] || "") !== null);
       const end = L.indexOf("상세보기", i);
       const block = L.slice(i + 2, end < 0 ? undefined : end);
-      const toMin = (t) => { const m = t.match(/^(?:(\\d+)시간\\s?)?(\\d+)분$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
+      
       const segs = [];
       let k = 0;
       while (k < block.length && toMin(block[k]) === null) k++; // 도착 시각, 요금 건너뛰기
@@ -137,6 +143,9 @@ function coords(token: string | undefined): { lat: number; lng: number } | null 
 }
 const { fromToken, toToken, stopTokens, legs, ...rest } = result
 const stop = (name: string | null) => (name ? { name, coords: coords(stopTokens?.[name]) } : null)
-const outLegs = (legs ?? []).map((l) => ({ ...l, board: stop(l.board), alight: stop(l.alight) }))
-console.log(JSON.stringify(result.ok ? { ...rest, legs: outLegs, fromCoords: coords(fromToken), toCoords: coords(toToken) } : rest))
+const fromCoords = coords(fromToken)
+const toCoords = coords(toToken)
+// 지도에 그릴 선: 지하철은 실제 선로, 걷기는 실제 걷는 길(route-shape.ts). 실패해도 시간과 역은 그대로 낸다
+const outLegs = result.ok ? await shapeLegs((legs ?? []).map((l) => ({ ...l, board: stop(l.board), alight: stop(l.alight) })), fromCoords, toCoords) : []
+console.log(JSON.stringify(result.ok ? { ...rest, legs: outLegs, fromCoords, toCoords } : rest))
 process.exit(result.ok ? 0 : 1)

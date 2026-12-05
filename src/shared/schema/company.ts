@@ -26,6 +26,8 @@ export const commuteLeg = z.strictObject({
   minutes: z.int().min(0),
   board: commuteStop.nullable(), // 타는 곳
   alight: commuteStop.nullable(), // 내리는 곳
+  exit: commuteStop.nullable().default(null), // 마지막에 내리는 역의 회사 쪽 출구
+  path: z.array(z.tuple([z.number(), z.number()])).default([]), // 지도에 그릴 선([경도, 위도]). 지하철은 선로, 걷기는 걷는 길
 })
 
 export const commute = z.strictObject({

@@ -387,4 +387,16 @@
   .app-editdialog { width: min(720px, 100%); max-height: 90vh; display: flex; flex-direction: column; }
   .app-editdialog .ui-dialog__body { overflow-y: auto; }
   .app-preview__quote { margin: var(--space-8) 0 0; padding: var(--space-8) var(--space-12); border-radius: var(--radius-md); background: var(--surface-sunken); font: 400 14px/22px var(--font-sans); color: var(--text); white-space: pre-wrap; }
+  .app-triage { display: flex; flex-direction: column; gap: var(--space-6); }
+  .app-triage__btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+  .app-triage__btn { justify-content: center; }
+  .app-triage__btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+  .app-triage__btn[data-kind="skipped"][aria-pressed="true"] { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-2); }
+  .app-map-exit { padding: 1px 6px; border-radius: var(--radius-sm); background: #f6c344; color: #1d2228; font: 700 11px/14px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
+  .app-commute__views { position: absolute; left: var(--space-8); top: var(--space-8); display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
+  .app-commute__views button { padding: var(--space-4) var(--space-10, 10px); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: 500 12px/18px var(--font-sans); cursor: pointer; }
+  .app-commute__views button:hover { background: var(--surface-hover); color: var(--text); }
+  .app-commute__views button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+  .app-commute__views button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+  .app-steps2__exit { margin: 2px 0 0 28px; padding: 0 var(--space-6); justify-self: start; width: fit-content; border-radius: var(--radius-sm); background: #f6c344; color: #1d2228; font: 600 11px/18px var(--font-sans); }
 }
