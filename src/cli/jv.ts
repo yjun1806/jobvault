@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { dataRoot, readJson, writeJsonAtomic } from '../core/store.ts'
 import { check, type Issue } from '../core/check.ts'
 import * as ops from '../core/ops.ts'
+import { filterSeen, addSeen } from '../core/seen.ts'
 
 const HELP = `jv: jobvault 데이터 도구
 
@@ -29,6 +30,9 @@ const HELP = `jv: jobvault 데이터 도구
                                        프로필이나 설정을 통째로 저장한다(메타 필드는 빼고 내용만)
   jv profile patch <me|career|preferences|settings> [--file <json>]
                                        준 필드만 바꾼다(맨 위 필드 단위)
+  jv seen filter [--file <json>]       목록(표준 입력)에서 이미 본 공고를 걸러 {fresh, known, counts}를 낸다
+                                       이미 본 공고: jobvault에 있는 것, 같은 찾는 조건에서 30일 안에 보고 뺀 것
+  jv seen add [--file <json>]          보고 뺀 공고를 남긴다. [{url, skill, title, reason: mismatch|closed, note}]
 
   공통: --by <user|agent:이름> 누가 바꿨는지(기본: 환경에서 추정)
   데이터 폴더는 JOBVAULT_DATA 환경 변수로 바꿀 수 있다(기본: ./data)
@@ -242,6 +246,24 @@ function main() {
           return
         }
         break
+      case 'seen': {
+        if (sub === 'filter') {
+          const { values } = opts(rest)
+          const input = readInput(values.file)
+          const items = Array.isArray(input) ? input : (input as { items?: unknown }).items
+          if (!Array.isArray(items)) fail('목록(JSON 배열, 또는 items 배열이 든 객체)이 필요합니다')
+          const r = filterSeen(root, items as { url: string }[])
+          out({ fresh: r.fresh, known: r.known, counts: { listed: items.length, fresh: r.fresh.length, known: r.known.length } })
+          return
+        }
+        if (sub === 'add') {
+          const { values } = opts(rest)
+          const input = readInput(values.file)
+          out(addSeen(root, Array.isArray(input) ? input : [input], actor(values.by)))
+          return
+        }
+        break
+      }
     }
     fail(`모르는 명령입니다: ${[cmd, sub].filter(Boolean).join(' ')}. pnpm jv help 로 목록을 보세요`)
   } catch (e) {

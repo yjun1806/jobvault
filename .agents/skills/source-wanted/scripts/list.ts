@@ -2,6 +2,7 @@
 //
 //   node .agents/skills/source-wanted/scripts/list.ts --category 669,873 --years-min 0 --years-max 5 --locations seoul.all,gyeonggi.seongnam-si [--limit 30]
 //   node .agents/skills/source-wanted/scripts/list.ts --url "https://www.wanted.co.kr/wdlist/518?..." [--limit 30]
+//   정렬: [--sort latest|popular] (최신순, 인기순)
 //
 // 결과(표준 출력 한 줄 JSON):
 //   성공: [{"url":"https://www.wanted.co.kr/wd/401988","postingId":"401988","title":"…","company":"…","meta":"서울 영등포구, 신입-경력 3년, 계약직"}, …]
@@ -20,15 +21,23 @@ const { values } = parseArgs({
     'years-max': { type: 'string' },
     locations: { type: 'string' },
     limit: { type: 'string', default: '30' },
+    sort: { type: 'string', default: 'latest' }, // latest(최신순) | popular(인기순)
   },
 })
 
 // 한 사이트에서 많아야 50건까지만 읽는다(find-jobs 규칙)
 const limit = Math.min(Math.max(Number(values.limit) || 30, 1), 50)
 
+// 정렬: 화면의 「최신순」은 job.latest_order, 「인기순」은 job.popularity_order(2026-12-05 확인)
+const SORT = values.sort === 'popular' ? 'job.popularity_order' : 'job.latest_order'
+
 function buildUrl(): string {
-  if (values.url) return values.url
-  const q = new URLSearchParams({ country: 'kr', job_sort: 'job.latest_order' })
+  if (values.url) {
+    const u = new URL(values.url)
+    if (values.sort) u.searchParams.set('job_sort', SORT)
+    return u.toString()
+  }
+  const q = new URLSearchParams({ country: 'kr', job_sort: SORT })
   const min = values['years-min']
   const max = values['years-max']
   if (min !== undefined || max !== undefined) {

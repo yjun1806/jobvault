@@ -1,5 +1,5 @@
 // jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
-import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
@@ -115,7 +115,7 @@ export type AddJobResult = {
   duplicates?: string[]
 }
 
-function loadJobs(root: string): s.Job[] {
+export function loadJobs(root: string): s.Job[] {
   const dir = join(root, 'jobs')
   if (!existsSync(dir)) return []
   return readdirSync(dir)
@@ -147,7 +147,7 @@ export function addJob(root: string, input: unknown, by: string): AddJobResult {
       return { action: 'seen' as const, id: seen.id }
     }
 
-    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true }
+    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: null, fingerprint: null }
     const sameCompany = jobs.filter((j) => j.companyId === inp.companyId)
 
     // 2. 같은 회사, 같은 직무명 → 출처만 더한다
@@ -181,6 +181,8 @@ export function addJob(root: string, input: unknown, by: string): AddJobResult {
       note: '',
       possibleDuplicateOf: similar,
       mergedInto: null,
+      viewedAt: null,
+      change: null,
     }
     writeJsonAtomic(abs(root, `jobs/${id}.json`), validate(s.job, fresh, '공고'))
     return similar.length > 0
@@ -329,6 +331,8 @@ export function finishRun(root: string, id: string, status: s.Run['status'], err
     const run = validate(s.run, readJson(path), `runs/${id}.json`)
     const next = touch({ ...run, status, finishedAt: nowIso(), errors: [...run.errors, ...errors] }, by)
     writeJsonAtomic(path, validate(s.run, next, '실행'))
+    // 수집기가 이 실행을 위해 읽어 둔 공고 상세는 실행이 끝나면 지운다
+    rmSync(abs(root, `inbox/${id}`), { recursive: true, force: true })
   })
 }
 

@@ -10,6 +10,9 @@ export const jobSource = z.strictObject({
   foundAt: isoDateTime,
   lastSeenAt: isoDateTime,
   open: z.boolean(),
+  // 공고 최신화(scripts/refresh.ts)가 남기는 값. 마지막으로 상세를 다시 읽은 때와, 그때 내용의 지문
+  checkedAt: isoDateTime.nullable().default(null),
+  fingerprint: z.string().nullable().default(null),
 })
 
 export const fit = z.strictObject({
@@ -52,6 +55,10 @@ export const job = z.strictObject({
   runId: runId.nullable(),
   possibleDuplicateOf: z.array(jobId),
   mergedInto: jobId.nullable(),
+  // 사용자가 화면에서 이 공고를 마지막으로 연 때. 이보다 뒤에 생겼으면 NEW, 바뀌었으면 UP
+  viewedAt: isoDateTime.nullable().default(null),
+  // 공고 최신화가 찾은 마지막 변경: 언제, 어느 칸(한글 이름)
+  change: z.strictObject({ at: isoDateTime, fields: z.array(nonEmpty) }).nullable().default(null),
 })
 
 export type Job = z.infer<typeof job>

@@ -20,6 +20,7 @@ const { values } = parseArgs({
     locations: { type: 'string' },
     keyword: { type: 'string' },
     limit: { type: 'string', default: '30' },
+    sort: { type: 'string', default: 'latest' }, // latest(최신순) | popular(인기순)
   },
 })
 
@@ -27,14 +28,21 @@ const { values } = parseArgs({
 const limit = Math.min(Math.max(Number(values.limit) || 30, 1), 50)
 const list = (v?: string) => (v ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 
+// 정렬: 화면의 「최신순」은 sort=reg_dt, 「인기순」은 sort=popular(2026-12-05 확인)
+const SORT = values.sort === 'popular' ? 'popular' : 'reg_dt'
+
 function buildUrl(): string {
-  if (values.url) return values.url
+  if (values.url) {
+    const u = new URL(values.url)
+    if (values.sort) u.searchParams.set('sort', SORT)
+    return u.toString()
+  }
   const q = new URLSearchParams()
   // 직무는 다섯 개까지 고를 수 있다(사이트 제한)
   for (const c of list(values.category).slice(0, 5)) q.append('jobCategory', c)
   if (values.career !== undefined && values.career !== '') q.append('career', values.career)
   for (const l of list(values.locations)) q.append('locationTag', l)
-  q.append('sort', 'reg_dt')
+  q.append('sort', SORT)
   // 검색어가 있으면 검색 화면을 쓴다. 같은 거르기가 그대로 먹는다
   if (values.keyword) {
     q.append('keyword', values.keyword)

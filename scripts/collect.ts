@@ -1,0 +1,128 @@
+// 공고 수집기: 사이트 스킬의 목록 스크립트 → 이미 본 공고 거르기 → 상세 스크립트를 에이전트 없이 차례로 돌린다.
+// 읽은 상세는 data/inbox/<실행 id>/ 에 그대로 쌓는다. 에이전트는 이것을 보고 조건 판단, 요약, 적합도만 한다.
+// 모든 사이트는 ego lite로 읽는다(각 스킬의 scripts/list.ts, detail.ts).
+//
+//   node scripts/collect.ts --skill source-wanted --run RUN-20261205-140051 [--limit 30] [--sort latest|popular] -- <목록 스크립트 인자...>
+//   예) node scripts/collect.ts --skill source-wanted --run RUN-… --limit 30 -- --category 669,873 --years-min 0 --years-max 5 --locations seoul.all
+//
+// 결과(표준 출력 한 줄 JSON):
+//   {"ok":true,"skill":"source-wanted","site":"원티드","sort":"latest","listed":30,"known":{"inJobvault":20,"skipped":2},
+//    "read":8,"failed":[{"url":"…","step":"read-detail","message":"…"}],"inbox":"data/inbox/RUN-…","files":["source-wanted-401988.json",…]}
+//   실패: {"ok":false,"step":"list","message":"…"}  종료 코드 1
+// 진행 상황은 표준 오류로 한 줄씩 낸다.
+//
+// 스크립트를 고친 판이 .agents/skills.local/<스킬>/scripts/ 에 있으면 그쪽을 쓴다.
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { parseArgs } from 'node:util'
+import { createHash } from 'node:crypto'
+import { dataRoot, nowIso } from '../src/core/store.ts'
+import { filterSeen } from '../src/core/seen.ts'
+import { stepRun } from '../src/core/ops.ts'
+import { listSkills } from '../src/core/skills.ts'
+
+const ROOT = process.cwd()
+const sep = process.argv.indexOf('--')
+const own = sep === -1 ? process.argv.slice(2) : process.argv.slice(2, sep)
+const listArgs = sep === -1 ? [] : process.argv.slice(sep + 1)
+const { values } = parseArgs({
+  args: own,
+  options: {
+    skill: { type: 'string' },
+    run: { type: 'string' },
+    limit: { type: 'string', default: '30' },
+    sort: { type: 'string', default: 'latest' },
+    delay: { type: 'string', default: '3' },
+  },
+})
+
+const fail = (step: string, message: string): never => {
+  console.log(JSON.stringify({ ok: false, step, message }))
+  process.exit(1)
+}
+const say = (line: string) => process.stderr.write(`collect  ${line}\n`)
+
+const skillName = values.skill ?? fail('args', '--skill 이 필요합니다')
+const runId = values.run ?? fail('args', '--run(실행 id)이 필요합니다. 대화로 시작했으면 jv run start 로 먼저 만듭니다')
+if (!/^RUN-\d{8}-\d{6}(-\d+)?$/.test(runId)) fail('args', `실행 id 꼴이 아닙니다: ${runId}`)
+const limit = Math.min(Math.max(Number(values.limit) || 30, 1), 50)
+const sort = values.sort === 'popular' ? 'popular' : 'latest'
+const delayMs = Math.max(Number(values.delay) || 3, 1) * 1000
+
+const skill = listSkills(ROOT).find((x) => x.name === skillName) ?? fail('args', `스킬을 찾지 못했습니다: ${skillName}`)
+if (skill.kind !== 'source') fail('args', `공고 조사 스킬(source-*)이 아닙니다: ${skillName}`)
+
+// 고친 판이 있으면 그쪽
+function script(file: string): string {
+  const local = join(ROOT, '.agents', 'skills.local', skillName, 'scripts', file)
+  const orig = join(ROOT, '.agents', 'skills', skillName, 'scripts', file)
+  if (existsSync(local)) return local
+  if (existsSync(orig)) return orig
+  return fail('args', `${skillName}에 scripts/${file}가 없습니다`)
+}
+
+// 정렬을 고를 수 있는 사이트(실제 화면에서 확인한 것). 나머지는 최신순만 읽는다
+const SORTABLE = new Set(['source-wanted', 'source-jumpit'])
+const sortUsed = sort === 'popular' && SORTABLE.has(skillName) ? 'popular' : 'latest'
+
+function runNode(file: string, args: string[], timeoutMs: number): { json: unknown; raw: string; code: number | null } {
+  const r = spawnSync(process.execPath, [file, ...args], { cwd: ROOT, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 })
+  const raw = `${r.stdout ?? ''}`.trim()
+  const last = raw.split('\n').filter((l) => l.trim().startsWith('{') || l.trim().startsWith('[')).pop() ?? ''
+  let json: unknown = null
+  try { json = JSON.parse(last) } catch { /* 아래에서 실패로 처리한다 */ }
+  return { json, raw: raw || `${r.stderr ?? ''}`.trim(), code: r.status }
+}
+
+const root = dataRoot()
+const progress = (note: string) => { try { stepRun(root, runId, { skill: skillName, status: 'running', note }, 'system') } catch { /* 실행 기록이 없어도 수집은 한다 */ } }
+
+// 1. 목록
+say(`${skill.label} 목록을 읽습니다(최대 ${limit}건, ${sortUsed === 'popular' ? '인기순' : '최신순'})`)
+progress(`목록 읽는 중(최대 ${limit}건)`)
+const listOut = runNode(script('list.ts'), [...listArgs, '--limit', String(limit), ...(SORTABLE.has(skillName) ? ['--sort', sortUsed] : [])], 10 * 60_000)
+const lj = listOut.json as { ok?: boolean; step?: string; message?: string; items?: unknown } | unknown[] | null
+if (!lj || (!Array.isArray(lj) && lj.ok === false)) {
+  const m = !lj ? `목록 결과를 읽지 못했습니다: ${listOut.raw.slice(0, 300)}` : `${(lj as { step?: string }).step ?? 'list'}: ${(lj as { message?: string }).message ?? ''}`
+  progress(`목록을 읽지 못함: ${m.slice(0, 120)}`)
+  fail('list', m)
+}
+const items = (Array.isArray(lj) ? lj : (lj as { items?: unknown }).items) as { url?: string; title?: string; postingId?: string; id?: string }[] | undefined
+if (!Array.isArray(items)) fail('list', '목록 결과에 공고 배열이 없습니다')
+const usable = items!.filter((x): x is { url: string; title?: string; postingId?: string; id?: string } => typeof x?.url === 'string').slice(0, limit)
+
+// 2. 이미 본 공고 거르기
+const { fresh, known } = filterSeen(root, usable)
+const inJobvault = known.filter((k) => k.why === 'in-jobvault').length
+const skipped = known.length - inJobvault
+say(`목록 ${usable.length}건: 이미 있는 것 ${inJobvault}건, 전에 뺀 것 ${skipped}건, 새로 읽을 것 ${fresh.length}건`)
+
+// 3. 상세
+const inboxDir = join(root, 'inbox', runId)
+mkdirSync(inboxDir, { recursive: true })
+const files: string[] = []
+const failed: { url: string; step: string; message: string }[] = []
+for (const [i, it] of fresh.entries()) {
+  progress(`목록 ${usable.length}건 중 이미 본 것 ${known.length}건, 새 공고 ${i + 1}/${fresh.length} 읽는 중`)
+  say(`[${i + 1}/${fresh.length}] ${it.title ?? it.url}`)
+  const d = runNode(script('detail.ts'), ['--url', it.url], 3 * 60_000)
+  const dj = d.json as { ok?: boolean; step?: string; message?: string } | null
+  if (!dj || dj.ok === false) {
+    failed.push({ url: it.url, step: dj?.step ?? 'detail', message: (dj?.message ?? d.raw).slice(0, 300) })
+  } else {
+    const idPart = (it.postingId ?? it.id ?? createHash('sha1').update(it.url).digest('hex').slice(0, 10)).replace(/[^\w-]/g, '')
+    const name = `${skillName}-${idPart}.json`
+    writeFileSync(join(inboxDir, name), JSON.stringify({ skill: skillName, site: skill.label, collectedAt: nowIso(), listItem: it, detail: dj }, null, 2) + '\n')
+    files.push(name)
+  }
+  if (i < fresh.length - 1) await new Promise((r) => setTimeout(r, delayMs)) // 사람이 보는 속도로
+}
+
+const summary = `목록 ${usable.length}건, 이미 본 것 ${known.length}건, 새로 읽은 것 ${files.length}건${failed.length ? `, 못 읽은 것 ${failed.length}건` : ''}`
+progress(summary)
+say(summary)
+console.log(JSON.stringify({
+  ok: true, skill: skillName, site: skill.label, sort: sortUsed, listed: usable.length,
+  known: { inJobvault, skipped }, read: files.length, failed, inbox: relative(ROOT, inboxDir).startsWith('..') ? inboxDir : relative(ROOT, inboxDir), files,
+}))

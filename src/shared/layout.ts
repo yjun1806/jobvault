@@ -28,6 +28,7 @@ export const singles: { name: string; path: string; schema: z.ZodType; required:
   { name: 'watchlist', path: 'watchlist.json', schema: s.watchlist, required: false },
   { name: 'sources', path: 'sources.json', schema: s.sources, required: false },
   { name: 'settings', path: 'settings.json', schema: s.settings, required: false },
+  { name: 'seen', path: 'seen.json', schema: s.seenLog, required: false },
   { name: 'marker', path: '.jobvault', schema: s.vaultMarker, required: true },
 ]
 
@@ -37,6 +38,7 @@ export const allowedExtras: RegExp[] = [
   /^applications\/A-\d{4,}\/[^/]+$/, // 낸 서류 사본
   /^resumes\/CV-\d{4,}\/(?!resume\.json$)[^/]+$/, // 이력서 원본 파일(resume.json은 규격 검사를 받는다)
   /^\.history\//, // 서버가 남기는 이전 판
+  /^inbox\/[^/]+\/[^/]+\.json$/, // 수집기(scripts/collect.ts)가 읽어 둔 공고 상세. 에이전트가 jv로 옮기면 지운다
   /^\.lock$/, // 쓰기 잠금
   /(^|\/)\.DS_Store$/,
 ]

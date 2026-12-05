@@ -55,6 +55,32 @@
         "light",
         "dark"
       ]
+    },
+    "search": {
+      "default": {
+        "sort": "latest",
+        "limitPerSite": 30
+      },
+      "type": "object",
+      "properties": {
+        "sort": {
+          "type": "string",
+          "enum": [
+            "latest",
+            "popular"
+          ]
+        },
+        "limitPerSite": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 50
+        }
+      },
+      "required": [
+        "sort",
+        "limitPerSite"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
