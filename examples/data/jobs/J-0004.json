@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "J-0004",
+  "title": "신입 프론트엔드 개발자",
+  "companyId": "ongyeol-commerce",
+  "sources": [
+    {
+      "skill": "source-saramin",
+      "site": "사람인",
+      "url": "https://example.com/saramin/rec/9",
+      "postingId": null,
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    }
+  ],
+  "employmentType": "unknown",
+  "experience": {
+    "min": 0,
+    "max": 0,
+    "any": false,
+    "newGradOk": true
+  },
+  "location": {
+    "text": "서울 마포구",
+    "coords": null
+  },
+  "remote": "unknown",
+  "salaryText": null,
+  "stack": [],
+  "summary": "",
+  "requirements": [],
+  "preferred": [],
+  "deadline": {
+    "date": "2026-12-15",
+    "rolling": false
+  },
+  "triage": "new",
+  "note": "",
+  "fit": {
+    "score": 74,
+    "reasons": [
+      "마포구, 출퇴근 12분"
+    ],
+    "gaps": [
+      "신입 공고라 경력을 살리기 어렵다"
+    ],
+    "scoredAt": "2026-12-05T11:38:57+09:00"
+  },
+  "runId": null,
+  "possibleDuplicateOf": [],
+  "mergedInto": null
+}

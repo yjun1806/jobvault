@@ -1,0 +1,8 @@
+#!/bin/sh
+# jobvault 실행: ./jobvault (가상 데이터로 둘러보기: ./jobvault --demo)
+cd "$(dirname "$0")" || exit 1
+if ! command -v node >/dev/null 2>&1; then
+  echo "jobvault  Node.js가 필요합니다(22.18 이상). https://nodejs.org 에서 깔아 주세요."
+  exit 1
+fi
+exec node scripts/launch.ts "$@"

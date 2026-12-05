@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "CV-0002",
+  "label": "프론트엔드 맞춤 v2",
+  "date": "2026-11-17",
+  "isSource": false,
+  "file": "resume.pdf",
+  "note": "프론트엔드 공고용"
+}

@@ -1,0 +1,29 @@
+// 서버를 켠다. ./jobvault(scripts/launch.ts)가 부르고, 직접 실행해도 된다: node src/server/main.ts
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { serve } from '@hono/node-server'
+import { Vault } from './vault.ts'
+import { createApp } from './app.ts'
+import { dataRoot } from '../core/store.ts'
+import { initVault } from '../core/ops.ts'
+
+export const HOST = '127.0.0.1'
+export const PORT = Number(process.env.JOBVAULT_PORT ?? 4777)
+
+export function startServer(opts: { root?: string; port?: number; quiet?: boolean } = {}) {
+  const root = opts.root ?? dataRoot()
+  initVault(root)
+  const vault = new Vault(root)
+  vault.load()
+  vault.startWatching()
+  const version = (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }).version
+  const app = createApp(vault, { webDir: join(process.cwd(), 'dist', 'web'), version })
+  const port = opts.port ?? PORT
+  const server = serve({ fetch: app.fetch, hostname: HOST, port })
+  if (!opts.quiet) console.log(`jobvault: http://${HOST}:${port}  (데이터: ${root})`)
+  return { server, vault, port }
+}
+
+if (import.meta.main) {
+  startServer()
+}

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "companies": [
+    {
+      "name": "새벽에듀",
+      "companyId": "saebyeok-edu",
+      "careersUrl": "https://example.com/saebyeok/careers",
+      "kind": "own",
+      "lastCheckedAt": null
+    }
+  ]
+}

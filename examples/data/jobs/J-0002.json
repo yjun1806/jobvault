@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "J-0002",
+  "title": "웹 개발자 (TypeScript)",
+  "companyId": "soop-medi",
+  "sources": [
+    {
+      "skill": "source-groupby",
+      "site": "그룹바이",
+      "url": "https://example.com/groupby/positions/777",
+      "postingId": "777",
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    }
+  ],
+  "employmentType": "full-time",
+  "experience": {
+    "min": 2,
+    "max": null,
+    "any": false,
+    "newGradOk": false
+  },
+  "location": {
+    "text": "서울 강남구",
+    "coords": null
+  },
+  "remote": "hybrid",
+  "salaryText": null,
+  "stack": [
+    "TypeScript",
+    "React",
+    "Next.js",
+    "Node.js"
+  ],
+  "summary": "병원 예약 웹과 운영 도구 개발",
+  "requirements": [],
+  "preferred": [],
+  "deadline": {
+    "date": "2026-12-09",
+    "rolling": false
+  },
+  "triage": "interested",
+  "note": "포트폴리오에 예약 화면 개선 사례 넣기. 마감 전 주말에 지원.",
+  "fit": {
+    "score": 87,
+    "reasons": [
+      "TypeScript, React, Next.js가 겹친다",
+      "경력 2년 이상 조건에 맞는다",
+      "출퇴근 51분, 한도 안"
+    ],
+    "gaps": [
+      "의료 도메인 우대인데 경험이 없다"
+    ],
+    "scoredAt": "2026-12-05T11:38:57+09:00"
+  },
+  "runId": null,
+  "possibleDuplicateOf": [],
+  "mergedInto": null
+}

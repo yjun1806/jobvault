@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "J-0005",
+  "title": "프론트엔드 엔지니어",
+  "companyId": "haneul-logistics",
+  "sources": [
+    {
+      "skill": "source-saramin",
+      "site": "사람인",
+      "url": "https://example.com/saramin/rec/10",
+      "postingId": null,
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    }
+  ],
+  "employmentType": "unknown",
+  "experience": {
+    "min": 3,
+    "max": 7,
+    "any": false,
+    "newGradOk": false
+  },
+  "location": {
+    "text": "경기 성남시",
+    "coords": null
+  },
+  "remote": "unknown",
+  "salaryText": null,
+  "stack": [],
+  "summary": "",
+  "requirements": [],
+  "preferred": [],
+  "deadline": {
+    "date": null,
+    "rolling": false
+  },
+  "triage": "new",
+  "note": "",
+  "fit": {
+    "score": 68,
+    "reasons": [
+      "React 경험을 원한다"
+    ],
+    "gaps": [
+      "경력 3년 이상인데 나는 2년"
+    ],
+    "scoredAt": "2026-12-05T11:38:57+09:00"
+  },
+  "runId": null,
+  "possibleDuplicateOf": [],
+  "mergedInto": null
+}

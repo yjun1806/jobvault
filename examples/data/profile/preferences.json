@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "roles": [
+    "프론트엔드 개발",
+    "웹 개발"
+  ],
+  "experienceRange": {
+    "min": 0,
+    "max": 5,
+    "includeAny": true
+  },
+  "skills": [
+    "TypeScript",
+    "React",
+    "Next.js"
+  ],
+  "locations": [
+    "서울",
+    "경기 성남"
+  ],
+  "remote": "prefer",
+  "employmentTypes": [
+    "full-time"
+  ],
+  "salaryMin": null,
+  "avoid": [],
+  "commute": {
+    "from": "합정역",
+    "fromCoords": null,
+    "maxMinutes": 70,
+    "mode": "transit"
+  }
+}

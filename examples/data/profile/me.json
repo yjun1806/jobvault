@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "name": "이도윤",
+  "stage": "experienced",
+  "years": 2,
+  "headline": "프론트엔드 개발 2년 차",
+  "skills": [
+    "TypeScript",
+    "React",
+    "Next.js",
+    "CSS",
+    "Vue"
+  ]
+}

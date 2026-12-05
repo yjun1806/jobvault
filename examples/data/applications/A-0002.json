@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "A-0002",
+  "jobId": "J-0004",
+  "companyId": "ongyeol-commerce",
+  "title": "신입 프론트엔드 개발자",
+  "stage": "applied",
+  "stageNote": "",
+  "appliedAt": "2026-11-23",
+  "channel": "사람인",
+  "contact": null,
+  "expectedSalary": null,
+  "documents": [],
+  "events": [],
+  "next": null,
+  "result": null,
+  "retro": null
+}

@@ -15,14 +15,30 @@
     "schema": "node scripts/gen-schema.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepare": "node scripts/git/install-hooks.ts"
+    "prepare": "node scripts/git/install-hooks.ts",
+    "build": "vite build",
+    "dev:web": "vite",
+    "serve": "node src/server/main.ts",
+    "start": "node scripts/launch.ts"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans-kr": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@hono/node-server": "^2.1.11",
+    "@phosphor-icons/react": "^2.1.10",
+    "hono": "^4.13.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^5.9.0",
+    "vite": "^8.4.1",
     "vitest": "^3.2.0"
   }
 }

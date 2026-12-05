@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "ongyeol-commerce",
+  "name": "온결커머스",
+  "aliases": [],
+  "homepage": null,
+  "industry": [],
+  "size": {
+    "employees": null,
+    "asOf": null
+  },
+  "funding": null,
+  "founded": null,
+  "address": {
+    "text": null,
+    "coords": null
+  },
+  "summary": "",
+  "verdicts": {
+    "growth": {
+      "value": "unknown",
+      "why": "",
+      "sourceUrls": []
+    },
+    "reputation": {
+      "value": "unknown",
+      "why": "",
+      "sourceUrls": []
+    },
+    "benefits": {
+      "value": "unknown",
+      "why": "",
+      "sourceUrls": []
+    }
+  },
+  "pros": [],
+  "cons": [],
+  "askInInterview": [],
+  "commute": null,
+  "sources": [],
+  "researchedAt": null
+}

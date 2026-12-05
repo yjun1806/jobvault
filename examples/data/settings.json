@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "defaultAgent": "claude-code",
+  "browser": "ego-lite",
+  "mapSite": "naver",
+  "theme": "system"
+}

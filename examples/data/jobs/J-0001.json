@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "J-0001",
+  "title": "프론트엔드 개발자 (React)",
+  "companyId": "noeul-labs",
+  "sources": [
+    {
+      "skill": "source-wanted",
+      "site": "원티드",
+      "url": "https://example.com/wanted/wd/100001",
+      "postingId": "100001",
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    },
+    {
+      "skill": "source-groupby",
+      "site": "그룹바이",
+      "url": "https://example.com/groupby/positions/555",
+      "postingId": "555",
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    }
+  ],
+  "employmentType": "full-time",
+  "experience": {
+    "min": 1,
+    "max": 4,
+    "any": false,
+    "newGradOk": false
+  },
+  "location": {
+    "text": "서울 성동구",
+    "coords": null
+  },
+  "remote": "hybrid",
+  "salaryText": null,
+  "stack": [
+    "React",
+    "TypeScript",
+    "Next.js"
+  ],
+  "summary": "커머스 운영 도구의 화면 개발",
+  "requirements": [
+    "React 실무 1년 이상"
+  ],
+  "preferred": [
+    "디자인 시스템 경험"
+  ],
+  "deadline": {
+    "date": null,
+    "rolling": true
+  },
+  "triage": "new",
+  "note": "",
+  "fit": {
+    "score": 92,
+    "reasons": [
+      "React, TypeScript, Next.js가 내 기술과 겹친다",
+      "경력 조건 1~4년에 맞는다"
+    ],
+    "gaps": [],
+    "scoredAt": "2026-12-05T11:38:57+09:00"
+  },
+  "runId": null,
+  "possibleDuplicateOf": [],
+  "mergedInto": null
+}

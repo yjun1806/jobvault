@@ -1,0 +1,154 @@
+import { Tray, BookmarkSimple, PaperPlaneTilt, CalendarCheck, Sparkle, MagnifyingGlass } from '@phosphor-icons/react'
+import type { VaultState, Change } from '../lib/types.ts'
+import { Badge, Fit, Section, Empty } from '../components/ui.tsx'
+import { href } from '../lib/router.ts'
+import { daysUntil, longToday, monthDay, relative, relativeIso, todayIso } from '../lib/format.ts'
+import { actorLabel, collectionLabel, josa, stageLabel, stageTone } from '../lib/labels.ts'
+
+type Todo = { date: string; title: string; meta: string; tone: 'warning' | 'info' | 'neutral'; badge: string; link: string }
+
+export function Today({ state, changes }: { state: VaultState; changes: Change[] }) {
+  const jobs = Object.values(state.jobs).filter((j) => j.mergedInto === null)
+  const apps = Object.values(state.applications)
+  const companies = state.companies
+  const coName = (id: string) => companies[id]?.name ?? id
+  const today = todayIso()
+
+  const newJobs = jobs.filter((j) => j.triage === 'new')
+  const interested = jobs.filter((j) => j.triage === 'interested')
+  const active = apps.filter((a) => a.stage !== 'preparing' && a.stage !== 'closed')
+
+  const todos: Todo[] = [
+    ...apps.filter((a) => a.next?.due && a.stage !== 'closed').map((a) => ({
+      date: a.next!.due!, title: `${coName(a.companyId)} ${a.next!.what}`, meta: a.title,
+      tone: daysUntil(a.next!.due!) <= 3 ? 'warning' as const : 'info' as const, badge: stageLabel[a.stage], link: href('applications', a.id),
+    })),
+    ...interested.filter((j) => j.deadline.date && daysUntil(j.deadline.date) >= 0).map((j) => ({
+      date: j.deadline.date!, title: `${coName(j.companyId)} ${j.title} 공고 마감`, meta: '관심 공고',
+      tone: daysUntil(j.deadline.date!) <= 3 ? 'warning' as const : 'neutral' as const, badge: '마감', link: href('jobs', j.id),
+    })),
+  ].filter((t) => t.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
+
+  const dueThisWeek = todos.filter((t) => daysUntil(t.date) <= 7).length
+  const best = [...newJobs].sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1)).slice(0, 5)
+
+  // 화면을 연 뒤 바뀐 것 + 그 전의 최근 기록(updatedAt 기준)
+  const recent = [
+    ...jobs.map((d) => ({ c: 'jobs', id: d.id, title: d.title, by: d.updatedBy, at: d.updatedAt, created: d.createdAt === d.updatedAt })),
+    ...Object.values(companies).map((d) => ({ c: 'companies', id: d.id, title: d.name, by: d.updatedBy, at: d.updatedAt, created: d.createdAt === d.updatedAt })),
+    ...apps.map((d) => ({ c: 'applications', id: d.id, title: `${coName(d.companyId)} ${d.title}`, by: d.updatedBy, at: d.updatedAt, created: d.createdAt === d.updatedAt })),
+  ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8)
+  const freshKeys = new Set(changes.filter((c) => Date.now() - c.at < 60_000).map((c) => `${c.collection}/${c.id}`))
+
+  const running = Object.values(state.runs).filter((r) => r.status === 'running')
+
+  if (jobs.length === 0 && apps.length === 0) {
+    return (
+      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 소스에서 사이트를 켜고 공고 찾기를 누르거나, 이 저장소에서 띄운 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요. 찾는 대로 여기에 바로 나타납니다.">
+        <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 소스로 가기</a>
+      </Empty>
+    )
+  }
+
+  return (
+    <>
+      <div className="app-head">
+        <div className="app-head__text">
+          <h2 className="ui-heading ui-heading--display">{longToday()}</h2>
+          <p>
+            {newJobs.length > 0 ? `아직 안 본 공고가 ${newJobs.length}건 있습니다.` : '새로 찾은 공고는 다 보았습니다.'}
+            {running.length > 0 ? ` 에이전트가 지금 ${running.length}건을 조사하고 있습니다.` : ''}
+          </p>
+        </div>
+        {newJobs.length > 0 ? <a className="ui-btn ui-btn--primary" href={href('jobs')}><Sparkle size={18} aria-hidden />새 공고 보기</a> : null}
+      </div>
+
+      <section className="app-pulse" aria-label="요약">
+        <Pulse icon={<Tray size={16} aria-hidden />} label="새로 찾은 공고" num={newJobs.length} sub="아직 안 본 공고" />
+        <Pulse icon={<BookmarkSimple size={16} aria-hidden />} label="관심 공고" num={interested.length} sub="지원 전 공고" />
+        <Pulse icon={<PaperPlaneTilt size={16} aria-hidden />} label="진행 중 지원" num={active.length} sub={active.length > 0 ? `면접 ${active.filter((a) => a.stage === 'interview').length}건` : '없음'} />
+        <Pulse icon={<CalendarCheck size={16} aria-hidden />} label="이번 주 할 일" num={dueThisWeek} sub={todos[0] ? `가장 빠른 날 ${monthDay(todos[0].date)}` : '없음'} />
+      </section>
+
+      <div className="app-cols">
+        <div className="app-cols__main">
+          <Section title="다가오는 일">
+            {todos.length === 0 ? <p className="app-muted">기한이 정해진 일이 없습니다.</p> : (
+              <ul className="app-todo">
+                {todos.map((t, i) => (
+                  <li className="app-todo__row" key={i}>
+                    <span className={`app-todo__when${t.tone === 'warning' ? ' app-todo__when--soon' : ''}`}>{monthDay(t.date)}</span>
+                    <div className="app-todo__what"><span className="app-todo__title">{t.title}</span><span className="app-todo__meta">{t.meta}</span></div>
+                    <Badge tone={t.tone}>{t.badge}</Badge>
+                    <a className="ui-btn ui-btn--secondary ui-btn--sm" href={t.link}>보기</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section title="잘 맞는 새 공고" desc="적합도는 에이전트가 내 이력과 찾는 조건으로 매깁니다.">
+            {best.length === 0 ? <p className="app-muted">새 공고가 없습니다.</p> : (
+              <div className="app-tablebox">
+                <table className="ui-table">
+                  <thead><tr><th scope="col">공고</th><th scope="col">출처</th><th scope="col">적합도</th></tr></thead>
+                  <tbody>
+                    {best.map((j) => (
+                      <tr key={j.id} className="app-row" onClick={() => { window.location.hash = href('jobs', j.id) }}>
+                        <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title}</span><span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span></a></td>
+                        <td><span className="app-chips">{j.sources.map((s) => <span className="ui-tag" key={s.url}>{s.site}</span>)}</span></td>
+                        <td><Fit score={j.fit?.score} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+        </div>
+
+        <div className="app-cols__aside">
+          <Section title="방금 바뀐 것">
+            <ol className="app-feed">
+              {recent.map((r) => {
+                const isFresh = freshKeys.has(`${r.c}/${r.id}`)
+                const agent = r.by.startsWith('agent:')
+                return (
+                  <li className={`app-feed__item${isFresh ? ' app-feed__item--fresh' : ''}`} key={`${r.c}/${r.id}`}>
+                    <span className={`app-feed__icon${agent ? ' app-feed__icon--agent' : ''}`}><Sparkle size={14} aria-hidden /></span>
+                    <div>
+                      <div className="app-feed__text">{actorLabel(r.by)} {josa(collectionLabel[r.c] ?? '', '을', '를')} {r.created ? '더했습니다' : '고쳤습니다'}: {r.title}</div>
+                      <div className="app-feed__time">{isFresh ? relative(changes.find((c) => `${c.collection}/${c.id}` === `${r.c}/${r.id}`)?.at ?? Date.parse(r.at)) : relativeIso(r.at)}</div>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </Section>
+          {active.length > 0 ? (
+            <Section title="진행 중 지원">
+              <ul className="app-todo">
+                {active.slice(0, 5).map((a) => (
+                  <li className="app-todo__row" key={a.id}>
+                    <div className="app-todo__what"><span className="app-todo__title">{coName(a.companyId)}</span><span className="app-todo__meta">{a.title}</span></div>
+                    <Badge tone={stageTone[a.stage]}>{a.stageNote || stageLabel[a.stage]}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Pulse({ icon, label, num, sub }: { icon: React.ReactNode; label: string; num: number; sub: string }) {
+  return (
+    <div className="app-pulse__cell">
+      <span className="app-pulse__label">{icon}{label}</span>
+      <span className="app-pulse__num">{num}</span>
+      <span className="app-pulse__sub">{sub}</span>
+    </div>
+  )
+}

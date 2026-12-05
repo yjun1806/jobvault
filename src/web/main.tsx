@@ -1,0 +1,61 @@
+import '@fontsource/ibm-plex-sans-kr/400.css'
+import '@fontsource/ibm-plex-sans-kr/500.css'
+import '@fontsource/ibm-plex-sans-kr/600.css'
+import '@fontsource/ibm-plex-sans-kr/700.css'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
+import '@fontsource/ibm-plex-mono/600.css'
+import '@fontsource/space-grotesk/500.css'
+import '@fontsource/space-grotesk/600.css'
+import './styles/ui.css'
+import './styles/app.css'
+
+import { StrictMode, useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { WarningCircle, Hammer } from '@phosphor-icons/react'
+import { useVault, isFresh } from './lib/store.ts'
+import { useRoute } from './lib/router.ts'
+import { Shell } from './components/Shell.tsx'
+import { Empty } from './components/ui.tsx'
+import { Today } from './pages/Today.tsx'
+import { Jobs } from './pages/Jobs.tsx'
+import { Applications } from './pages/Applications.tsx'
+import { Companies } from './pages/Companies.tsx'
+
+const TITLES: Record<string, string> = {
+  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '내 프로필',
+}
+
+function App() {
+  const store = useVault()
+  const route = useRoute()
+  const [, tick] = useState(0)
+  // 「방금」 강조가 시간이 지나면 풀리도록 가끔 다시 그린다
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 5000)
+    return () => clearInterval(t)
+  }, [])
+
+  // 테마: 설정이 있으면 따르고, 없으면 시스템 설정
+  const theme = store.state?.singles.settings?.theme ?? 'system'
+  useEffect(() => {
+    if (theme === 'system') document.documentElement.removeAttribute('data-theme')
+    else document.documentElement.setAttribute('data-theme', theme)
+  }, [theme])
+
+  const page = TITLES[route.page] ? route.page : 'today'
+  const fresh = (key: string) => isFresh(store, key)
+
+  let body: React.ReactNode
+  if (store.error) body = <Empty icon={WarningCircle} title="데이터를 불러오지 못했습니다" text={store.error} />
+  else if (!store.state) body = <div className="ui-skeleton" style={{ height: 240 }} aria-busy="true" />
+  else if (page === 'today') body = <Today state={store.state} changes={store.changes} />
+  else if (page === 'jobs') body = <Jobs state={store.state} selectedId={route.id} fresh={fresh} />
+  else if (page === 'applications') body = <Applications state={store.state} fresh={fresh} />
+  else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
+  else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
+
+  return <Shell page={page} title={TITLES[page]} state={store.state} live={store.live}>{body}</Shell>
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "CV-0001",
+  "label": "기본 이력서",
+  "date": "2026-11-29",
+  "isSource": true,
+  "file": "resume.pdf",
+  "note": ""
+}

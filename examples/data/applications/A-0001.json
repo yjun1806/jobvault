@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "A-0001",
+  "jobId": "J-0001",
+  "companyId": "noeul-labs",
+  "title": "프론트엔드 개발자 (React)",
+  "stage": "assignment",
+  "stageNote": "과제",
+  "appliedAt": "2026-11-25",
+  "channel": "원티드",
+  "contact": null,
+  "expectedSalary": null,
+  "documents": [
+    {
+      "kind": "resume",
+      "label": "프론트엔드 맞춤 v2",
+      "resumeId": "CV-0002",
+      "file": "resume.pdf",
+      "submittedAt": "2026-11-25"
+    }
+  ],
+  "events": [
+    {
+      "at": "2026-12-05T11:38:57+09:00",
+      "title": "과제 안내",
+      "note": "React 화면 구현, 48시간",
+      "tone": "info"
+    }
+  ],
+  "next": {
+    "what": "과제 제출",
+    "due": "2026-12-10"
+  },
+  "result": null,
+  "retro": null
+}

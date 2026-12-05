@@ -35,7 +35,7 @@ export const singles: { name: string; path: string; schema: z.ZodType; required:
 export const allowedExtras: RegExp[] = [
   /^runs\/RUN-\d{8}-\d{6}(-\d+)?\.log$/, // 실행 로그
   /^applications\/A-\d{4,}\/[^/]+$/, // 낸 서류 사본
-  /^resumes\/CV-\d{4,}\/[^/]+$/, // 이력서 원본 파일(resume.json은 따로 검사)
+  /^resumes\/CV-\d{4,}\/(?!resume\.json$)[^/]+$/, // 이력서 원본 파일(resume.json은 규격 검사를 받는다)
   /^\.history\//, // 서버가 남기는 이전 판
   /^\.lock$/, // 쓰기 잠금
   /(^|\/)\.DS_Store$/,

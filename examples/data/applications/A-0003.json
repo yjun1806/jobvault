@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "user",
+  "id": "A-0003",
+  "jobId": null,
+  "companyId": "haean-system",
+  "title": "웹 개발자",
+  "stage": "closed",
+  "stageNote": "",
+  "appliedAt": "2026-11-15",
+  "channel": null,
+  "contact": null,
+  "expectedSalary": null,
+  "documents": [],
+  "events": [],
+  "next": null,
+  "result": {
+    "outcome": "rejected",
+    "at": "2026-11-30",
+    "stageReached": "screening",
+    "reason": "Java 필수 조건",
+    "offer": null
+  },
+  "retro": {
+    "worked": [],
+    "improve": [
+      "필수 기술을 먼저 확인한다"
+    ],
+    "lessons": [
+      "필수 기술이 하나라도 없으면 적합도를 크게 깎는다"
+    ]
+  }
+}

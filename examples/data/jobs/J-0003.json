@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "J-0003",
+  "title": "Product Engineer",
+  "companyId": "saebyeok-edu",
+  "sources": [
+    {
+      "skill": "source-career-pages",
+      "site": "채용 페이지",
+      "url": "https://example.com/saebyeok/careers/12",
+      "postingId": null,
+      "foundAt": "2026-12-05T11:38:57+09:00",
+      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "open": true
+    }
+  ],
+  "employmentType": "full-time",
+  "experience": {
+    "min": null,
+    "max": null,
+    "any": true,
+    "newGradOk": true
+  },
+  "location": {
+    "text": "원격 근무",
+    "coords": null
+  },
+  "remote": "remote",
+  "salaryText": null,
+  "stack": [
+    "React",
+    "Node.js"
+  ],
+  "summary": "",
+  "requirements": [],
+  "preferred": [],
+  "deadline": {
+    "date": "2026-12-31",
+    "rolling": false
+  },
+  "triage": "new",
+  "note": "",
+  "fit": {
+    "score": 81,
+    "reasons": [
+      "완전 원격",
+      "경력 무관"
+    ],
+    "gaps": [],
+    "scoredAt": "2026-12-05T11:38:57+09:00"
+  },
+  "runId": null,
+  "possibleDuplicateOf": [],
+  "mergedInto": null
+}

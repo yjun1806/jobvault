@@ -141,6 +141,20 @@ describe('check', () => {
   })
 })
 
+describe('check: 이력서', () => {
+  it('이력서 resume.json도 규격 검사를 받고, 지원 기록이 가리키면 연결된다', () => {
+    mkdirSync(join(root, 'resumes', 'CV-0001'), { recursive: true })
+    writeFileSync(join(root, 'resumes', 'CV-0001', 'cv.pdf'), 'pdf')
+    writeFileSync(join(root, 'resumes', 'CV-0001', 'resume.json'), JSON.stringify({ id: 'CV-0001' }))
+    expect(check(root).issues.some((i) => i.file === 'resumes/CV-0001/resume.json')).toBe(true)
+    const t = '2026-12-05T09:00:00+09:00'
+    writeFileSync(join(root, 'resumes', 'CV-0001', 'resume.json'), JSON.stringify({ schemaVersion: 1, createdAt: t, updatedAt: t, updatedBy: 'user', id: 'CV-0001', label: '기본', date: '2026-12-01', isSource: true, file: 'cv.pdf', note: '' }))
+    ops.addJob(root, wanted(1), by)
+    const { id } = ops.addApplication(root, { companyId: 'noeul-labs', title: 'x', documents: [{ kind: 'resume', label: '기본', resumeId: 'CV-0001', file: null, submittedAt: '2026-12-01' }] }, by)
+    expect(check(root).issues.filter((i) => i.level === 'error' && i.file === `applications/${id}.json`)).toEqual([])
+  })
+})
+
 describe('run', () => {
   it('시작, 단계, 끝을 기록한다', () => {
     const { id } = ops.startRun(root, { mode: 'interactive', agent: 'claude-code', task: 'find-jobs', skills: ['source-wanted'] }, by)

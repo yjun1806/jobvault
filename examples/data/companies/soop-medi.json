@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "createdAt": "2026-12-05T11:38:57+09:00",
+  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "updatedBy": "agent:claude-code",
+  "id": "soop-medi",
+  "name": "숲메디",
+  "aliases": [
+    "SoopMedi"
+  ],
+  "homepage": "https://example.com/soop-medi",
+  "industry": [
+    "헬스케어",
+    "B2B SaaS"
+  ],
+  "size": {
+    "employees": 48,
+    "asOf": "2026-12-05"
+  },
+  "funding": "시리즈 B",
+  "founded": 2019,
+  "address": {
+    "text": "서울 강남구 역삼로3길 11",
+    "coords": null
+  },
+  "summary": "동네 병원의 예약과 접수를 웹으로 옮기는 서비스를 만든다.",
+  "verdicts": {
+    "growth": {
+      "value": "good",
+      "why": "2025년 투자 유치, 고객 병원이 1년 새 두 배",
+      "sourceUrls": [
+        "https://example.com/news/1"
+      ]
+    },
+    "reputation": {
+      "value": "ok",
+      "why": "리뷰 11건, 최근 글에서 야근 언급",
+      "sourceUrls": [
+        "https://example.com/reviews"
+      ]
+    },
+    "benefits": {
+      "value": "unknown",
+      "why": "",
+      "sourceUrls": []
+    }
+  },
+  "pros": [
+    "동료가 친절하고 코드 리뷰가 꼼꼼하다"
+  ],
+  "cons": [
+    "출시 직전에 야근이 몰린다"
+  ],
+  "askInInterview": [
+    "프론트엔드 팀 규모와 코드 리뷰 방식"
+  ],
+  "commute": {
+    "minutes": 51,
+    "route": "도보 5분, 2호선 37분, 도보 8분",
+    "via": "naver",
+    "mode": "transit",
+    "from": "합정역",
+    "basis": "평일 오전 출발",
+    "measuredAt": "2026-12-05"
+  },
+  "sources": [
+    {
+      "title": "회사 소개",
+      "url": "https://example.com/soop-medi",
+      "accessedAt": "2026-12-05",
+      "skill": "company-public"
+    }
+  ],
+  "researchedAt": "2026-12-05T11:38:57+09:00"
+}
