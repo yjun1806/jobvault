@@ -1,8 +1,14 @@
+import { useRunAgent } from '../components/Run.tsx'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 import type { Career, VaultState } from '../lib/types.ts'
 import { Section } from '../components/ui.tsx'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
 import { monthDay } from '../lib/format.ts'
+
+function FillButton({ disabled }: { disabled: boolean }) {
+  const run = useRunAgent()
+  return <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" disabled={disabled} onClick={() => run({ task: 'import-resume' })}>에이전트로 이력 채우기</button>
+}
 
 export function Profile({ state }: { state: VaultState }) {
   const { me, preferences, career } = state.singles
@@ -20,7 +26,7 @@ export function Profile({ state }: { state: VaultState }) {
             <ResumeList state={state} />
             <ResumeUploadBox />
           </Section>
-          <Section title="경력과 프로젝트" divided desc="이력서를 올린 뒤 에이전트에게 「이력서로 이력 채워 줘」라고 하면 여기가 채워집니다. 직접 고쳐도 됩니다.">
+          <Section title="경력과 프로젝트" divided desc="올린 이력서를 에이전트가 읽어 채웁니다. 이 저장소에서 띄운 에이전트에게 「이력서로 이력 채워 줘」라고 해도 됩니다." actions={<FillButton disabled={Object.keys(state.resumes).length === 0} />}>
             <CareerView career={career} />
           </Section>
         </div>

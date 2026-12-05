@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "J-0001",
   "title": "프론트엔드 개발자 (React)",
@@ -12,8 +12,8 @@
       "site": "원티드",
       "url": "https://example.com/wanted/wd/100001",
       "postingId": "100001",
-      "foundAt": "2026-12-05T11:38:57+09:00",
-      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "foundAt": "2026-12-05T11:56:04+09:00",
+      "lastSeenAt": "2026-12-05T11:56:04+09:00",
       "open": true
     },
     {
@@ -21,8 +21,8 @@
       "site": "그룹바이",
       "url": "https://example.com/groupby/positions/555",
       "postingId": "555",
-      "foundAt": "2026-12-05T11:38:57+09:00",
-      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "foundAt": "2026-12-05T11:56:04+09:00",
+      "lastSeenAt": "2026-12-05T11:56:04+09:00",
       "open": true
     }
   ],
@@ -64,7 +64,7 @@
       "경력 조건 1~4년에 맞는다"
     ],
     "gaps": [],
-    "scoredAt": "2026-12-05T11:38:57+09:00"
+    "scoredAt": "2026-12-05T11:56:04+09:00"
   },
   "runId": null,
   "possibleDuplicateOf": [],

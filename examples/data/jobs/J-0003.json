@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "J-0003",
   "title": "Product Engineer",
@@ -12,8 +12,8 @@
       "site": "채용 페이지",
       "url": "https://example.com/saebyeok/careers/12",
       "postingId": null,
-      "foundAt": "2026-12-05T11:38:57+09:00",
-      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "foundAt": "2026-12-05T11:56:04+09:00",
+      "lastSeenAt": "2026-12-05T11:56:04+09:00",
       "open": true
     }
   ],
@@ -50,7 +50,7 @@
       "경력 무관"
     ],
     "gaps": [],
-    "scoredAt": "2026-12-05T11:38:57+09:00"
+    "scoredAt": "2026-12-05T11:56:04+09:00"
   },
   "runId": null,
   "possibleDuplicateOf": [],

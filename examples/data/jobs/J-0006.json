@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "J-0006",
   "title": "Frontend Engineer",
@@ -12,8 +12,8 @@
       "site": "원티드",
       "url": "https://example.com/wanted/wd/100777",
       "postingId": null,
-      "foundAt": "2026-12-05T11:38:57+09:00",
-      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "foundAt": "2026-12-05T11:56:04+09:00",
+      "lastSeenAt": "2026-12-05T11:56:04+09:00",
       "open": true
     }
   ],

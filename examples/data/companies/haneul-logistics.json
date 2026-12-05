@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "haneul-logistics",
   "name": "하늘물류",
@@ -15,8 +15,11 @@
   "funding": null,
   "founded": null,
   "address": {
-    "text": null,
-    "coords": null
+    "text": "경기 성남시 분당구 판교역로 235",
+    "coords": {
+      "lat": 37.4021,
+      "lng": 127.1086
+    }
   },
   "summary": "",
   "verdicts": {
@@ -39,7 +42,15 @@
   "pros": [],
   "cons": [],
   "askInInterview": [],
-  "commute": null,
+  "commute": {
+    "minutes": 63,
+    "route": "6호선 12분, 직행좌석버스 32분, 도보 10분",
+    "via": "naver",
+    "mode": "transit",
+    "from": "합정역",
+    "basis": "평일 오전 출발",
+    "measuredAt": "2026-12-05"
+  },
   "sources": [],
   "researchedAt": null
 }

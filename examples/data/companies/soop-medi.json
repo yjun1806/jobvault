@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "soop-medi",
   "name": "숲메디",
@@ -21,7 +21,10 @@
   "founded": 2019,
   "address": {
     "text": "서울 강남구 역삼로3길 11",
-    "coords": null
+    "coords": {
+      "lat": 37.4955,
+      "lng": 127.0312
+    }
   },
   "summary": "동네 병원의 예약과 접수를 웹으로 옮기는 서비스를 만든다.",
   "verdicts": {
@@ -71,5 +74,5 @@
       "skill": "company-public"
     }
   ],
-  "researchedAt": "2026-12-05T11:38:57+09:00"
+  "researchedAt": "2026-12-05T11:56:04+09:00"
 }

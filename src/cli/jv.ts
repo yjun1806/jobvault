@@ -23,12 +23,18 @@ const HELP = `jv: jobvault 데이터 도구
   jv run finish <RUN-id> [--status done|failed|stopped]
                                        실행을 닫는다. 검사에 오류가 있으면 check-failed로 닫고 종료 코드 1
   jv watch add --name <회사> [--url <채용 페이지>] [--company <회사 id>]
+  jv watch set --name <회사> [--url <채용 페이지>] [--checked yes]
+                                       지켜볼 회사의 채용 페이지 주소를 고치거나 확인한 시각을 남긴다
+  jv profile set <me|career|preferences|settings> [--file <json>]
+                                       프로필이나 설정을 통째로 저장한다(메타 필드는 빼고 내용만)
+  jv profile patch <me|career|preferences|settings> [--file <json>]
+                                       준 필드만 바꾼다(맨 위 필드 단위)
 
   공통: --by <user|agent:이름> 누가 바꿨는지(기본: 환경에서 추정)
   데이터 폴더는 JOBVAULT_DATA 환경 변수로 바꿀 수 있다(기본: ./data)
 `
 
-const STRING_OPT_NAMES = ['file', 'by', 'task', 'agent', 'mode', 'skills', 'skill', 'status', 'added', 'updated', 'note', 'name', 'url', 'company'] as const
+const STRING_OPT_NAMES = ['file', 'by', 'task', 'agent', 'mode', 'skills', 'skill', 'status', 'added', 'updated', 'note', 'name', 'url', 'company', 'checked'] as const
 type StringOpt = (typeof STRING_OPT_NAMES)[number]
 const STRING_OPTIONS = Object.fromEntries(STRING_OPT_NAMES.map((k) => [k, { type: 'string' as const }])) as Record<StringOpt, { type: 'string' }>
 
@@ -209,11 +215,30 @@ function main() {
         }
         break
       }
+      case 'profile':
+        if (sub === 'set' || sub === 'patch') {
+          const { values, positionals } = opts(rest)
+          const name = positionals[0] ?? fail('me, career, preferences, settings 중 하나를 주세요')
+          if (!['me', 'career', 'preferences', 'settings'].includes(name)) fail(`모르는 이름입니다: ${name}`)
+          const input = readInput(values.file)
+          if (sub === 'patch') ops.patchSingle(root, name as ops.SingleName, input, actor(values.by))
+          else ops.setSingle(root, name as ops.SingleName, input, actor(values.by))
+          out({ action: 'updated', name })
+          return
+        }
+        break
       case 'watch':
         if (sub === 'add') {
           const { values } = opts(rest)
           if (!values.name) fail('--name 이 필요합니다')
           out(ops.addWatch(root, { name: values.name, careersUrl: values.url ?? null, companyId: values.company ?? null }, actor(values.by)))
+          return
+        }
+        if (sub === 'set') {
+          const { values } = opts(rest)
+          if (!values.name) fail('--name 이 필요합니다')
+          ops.updateWatch(root, values.name, { ...(values.url !== undefined ? { careersUrl: values.url || null } : {}), checked: values.checked === 'yes' }, actor(values.by))
+          out({ action: 'updated', name: values.name })
           return
         }
         break

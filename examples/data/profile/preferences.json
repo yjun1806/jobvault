@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "user",
   "roles": [
     "프론트엔드 개발",
@@ -29,7 +29,10 @@
   "avoid": [],
   "commute": {
     "from": "합정역",
-    "fromCoords": null,
+    "fromCoords": {
+      "lat": 37.5499338,
+      "lng": 126.9145408
+    },
     "maxMinutes": 70,
     "mode": "transit"
   }

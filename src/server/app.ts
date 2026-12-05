@@ -5,7 +5,7 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { Vault, VaultEvent } from './vault.ts'
-import { mountWriteApi } from './api.ts'
+import { mountWriteApi, mountRunApi } from './api.ts'
 
 export const APP_NAME = 'jobvault'
 
@@ -22,6 +22,7 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
     await next()
   })
   mountWriteApi(app, vault.root, opts.repoRoot)
+  mountRunApi(app, vault.root, opts.repoRoot)
 
   app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root }))
 

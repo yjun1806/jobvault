@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "noeul-labs",
   "name": "노을랩스",
@@ -15,8 +15,11 @@
   "funding": null,
   "founded": null,
   "address": {
-    "text": null,
-    "coords": null
+    "text": "서울 성동구 성수이로 113",
+    "coords": {
+      "lat": 37.5446,
+      "lng": 127.0557
+    }
   },
   "summary": "",
   "verdicts": {
@@ -39,7 +42,15 @@
   "pros": [],
   "cons": [],
   "askInInterview": [],
-  "commute": null,
+  "commute": {
+    "minutes": 32,
+    "route": "2호선 25분, 도보 7분",
+    "via": "naver",
+    "mode": "transit",
+    "from": "합정역",
+    "basis": "평일 오전 출발",
+    "measuredAt": "2026-12-05"
+  },
   "sources": [],
   "researchedAt": null
 }

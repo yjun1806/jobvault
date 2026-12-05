@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "agent:claude-code",
   "id": "ongyeol-commerce",
   "name": "온결커머스",
@@ -15,8 +15,11 @@
   "funding": null,
   "founded": null,
   "address": {
-    "text": null,
-    "coords": null
+    "text": "서울 마포구 양화로 45",
+    "coords": {
+      "lat": 37.552,
+      "lng": 126.919
+    }
   },
   "summary": "",
   "verdicts": {
@@ -39,7 +42,15 @@
   "pros": [],
   "cons": [],
   "askInInterview": [],
-  "commute": null,
+  "commute": {
+    "minutes": 12,
+    "route": "6호선 5분, 도보 7분",
+    "via": "naver",
+    "mode": "transit",
+    "from": "합정역",
+    "basis": "평일 오전 출발",
+    "measuredAt": "2026-12-05"
+  },
   "sources": [],
   "researchedAt": null
 }

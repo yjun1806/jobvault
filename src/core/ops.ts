@@ -496,3 +496,28 @@ export function addAppDocument(root: string, appId: string, input: { kind: 'port
     writeJsonAtomic(appPath, validate(s.application, touch({ ...app, documents }, by), '지원'))
   })
 }
+
+export function updateWatch(root: string, name: string, patch: { careersUrl?: string | null; checked?: boolean }, by: string): void {
+  withLock(root, () => {
+    const path = abs(root, 'watchlist.json')
+    if (!existsSync(path)) throw new ValidationError('지켜볼 회사', [{ path: 'name', message: '지켜볼 회사 목록이 없습니다' }])
+    const cur = validate(s.watchlist, readJson(path), 'watchlist.json')
+    if (!cur.companies.some((c) => c.name === name)) throw new ValidationError('지켜볼 회사', [{ path: 'name', message: `${name}이 목록에 없습니다` }])
+    const companies = cur.companies.map((c) => c.name !== name ? c : {
+      ...c,
+      ...(patch.careersUrl !== undefined ? { careersUrl: patch.careersUrl, kind: guessCareersKind(patch.careersUrl) } : {}),
+      ...(patch.checked ? { lastCheckedAt: nowIso() } : {}),
+    })
+    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies }, by), '지켜볼 회사'))
+  })
+}
+
+// 있는 내용에 준 필드만 덮는다(맨 위 필드 단위)
+export function patchSingle(root: string, name: SingleName, patch: unknown, by: string): void {
+  const def = SINGLE_SCHEMAS[name]
+  const p = validate(patchSchema, patch, name)
+  const path = abs(root, def.path)
+  if (!existsSync(path)) throw new ValidationError(name, [{ path: '', message: `${def.path}이 아직 없습니다. 처음 설정을 먼저 해 주세요` }])
+  const current = readJson(path) as Record<string, unknown>
+  setSingle(root, name, { ...current, ...applyPatch(current, p) }, by)
+}

@@ -25,7 +25,7 @@ jobvault:
    node .agents/skills/commute/scripts/naver-route.ts --from "합정역" --to "서울 강남구 역삼로3길 11" --mode transit
    ```
 
-   결과는 한 줄 JSON이다. `ok`가 true면 `minutes`(분), `route`(탈 것과 걷는 시간), `toLabel`(지도가 알아들은 주소)을 쓴다.
+   결과는 한 줄 JSON이다. `ok`가 true면 `minutes`(분), `route`(탈 것과 걷는 시간), `toLabel`(지도가 알아들은 주소), `toCoords`와 `fromCoords`(지도에 찍을 좌표)를 쓴다.
 
 2. `toLabel`이 회사 주소와 다른 곳(다른 시, 다른 도로명)이면 결과를 버리고 주소를 더 정확히 해서 다시 잰다.
 
@@ -36,6 +36,14 @@ jobvault:
    ```
 
    `basis`에는 어느 시각 기준인지 적는다(지도는 검색한 시각에 출발하는 경로를 보여 준다).
+
+   같은 명령에 `"address":{"text":"<회사 주소>","coords":<toCoords>}`도 넣어 회사 좌표를 남긴다. 지도 화면이 이 좌표로 회사를 찍는다.
+
+4. 출발지 좌표가 비어 있으면(`preferences.commute.fromCoords`가 null) 한 번 채운다.
+
+   ```bash
+   echo '{"commute":{"from":"합정역","fromCoords":{"lat":37.5499,"lng":126.9145},"maxMinutes":70,"mode":"transit"}}' | pnpm -s jv profile patch preferences
+   ```
 
 ## 스크립트가 안 될 때
 

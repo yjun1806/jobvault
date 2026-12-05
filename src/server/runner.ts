@@ -1,0 +1,187 @@
+// 화면의 버튼으로 에이전트를 실행한다. 지원: Claude Code, Codex CLI
+// 에이전트는 저장소 폴더에서, 사람이 띄운 것과 같은 스킬과 jv 도구로 일한다. 결과는 data 폴더의 파일로 돌아온다.
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { createWriteStream, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as ops from '../core/ops.ts'
+import * as s from '../shared/schema/index.ts'
+import { check } from '../core/check.ts'
+import { abs } from '../core/store.ts'
+import { listSkills, type SkillInfo } from '../core/skills.ts'
+
+export type AgentId = 'claude-code' | 'codex'
+export type AgentInfo = { id: AgentId; label: string; installed: boolean; version: string | null }
+
+const AGENTS: { id: AgentId; label: string; bin: string }[] = [
+  { id: 'claude-code', label: 'Claude Code', bin: 'claude' },
+  { id: 'codex', label: 'Codex CLI', bin: 'codex' },
+]
+
+let cache: { at: number; list: AgentInfo[] } | null = null
+
+export function detectAgents(): AgentInfo[] {
+  if (cache && Date.now() - cache.at < 60_000) return cache.list
+  const list = AGENTS.map((a) => {
+    const r = spawnSync(a.bin, ['--version'], { encoding: 'utf8', timeout: 10_000 })
+    const out = `${r.stdout ?? ''}`.trim().split('\n')[0] ?? ''
+    const version = r.status === 0 ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? out) : null
+    return { id: a.id, label: a.label, installed: r.status === 0, version }
+  })
+  cache = { at: Date.now(), list }
+  return list
+}
+
+export type Task = 'find-jobs' | 'research-company' | 'import-resume' | 'commute'
+
+const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
+  'find-jobs': { skill: 'find-jobs', what: '켜 둔 조사 스킬로 새 공고를 찾아 적합도를 매긴다' },
+  'research-company': { skill: 'research-company', what: '관심 공고의 회사를 조사한다(평판, 성장성, 복지, 출퇴근)' },
+  'import-resume': { skill: 'resume-import', what: '올린 이력서를 읽어 경력과 프로젝트로 나눠 채운다' },
+  commute: { skill: 'commute', what: '회사마다 출퇴근 시간을 잰다' },
+}
+
+function buildPrompt(runId: string, task: Task, skills: string[], target: string | null): string {
+  const t = TASK_TEXT[task]
+  return [
+    `jobvault 화면의 버튼으로 시작된 일이다. 사용자는 화면에서 진행 상황을 보고 있다.`,
+    `실행 id: ${runId} (이미 시작됨. jv run start 를 다시 하지 않는다)`,
+    `할 일: ${t.what}.`,
+    target ? `대상: ${target}` : '',
+    skills.length > 0 ? `이번에 쓸 스킬: ${skills.join(', ')}` : '',
+    `먼저 AGENTS.md 와 .agents/skills/jobvault-data/SKILL.md, .agents/skills/${t.skill}/SKILL.md 를 읽고 그대로 따른다.`,
+    `스킬마다 시작과 끝을 pnpm -s jv run step ${runId} --skill <이름> --status <running|done|failed> 로 남긴다.`,
+    `data 파일은 pnpm -s jv 로만 쓴다. 끝내기 전에 pnpm -s check 를 통과시키고, 마지막에 pnpm -s jv run finish ${runId} 를 실행한다.`,
+    `사람에게 질문할 수 없는 실행이다. 로그인이 필요하거나 막히면 그 스킬을 failed 로 남기고 다음으로 넘어간다.`,
+  ].filter(Boolean).join('\n')
+}
+
+// 에이전트가 쓸 수 있는 도구를 좁힌다(데이터는 jv로만, 파일 쓰기는 고친 스킬 자리만)
+const CLAUDE_ALLOWED = [
+  'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch',
+  'Bash(pnpm -s jv:*)', 'Bash(pnpm jv:*)', 'Bash(pnpm -s check:*)', 'Bash(pnpm check:*)',
+  'Bash(node .agents/skills/*)', 'Bash(node .agents/skills.local/*)', 'Bash(ego-browser:*)', 'Bash(echo:*)', 'Bash(cat:*)', 'Bash(mkdir -p .agents/skills.local:*)', 'Bash(cp .agents/skills/:*)',
+  'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',
+]
+
+function commandFor(agent: AgentId, prompt: string, repoRoot: string): { bin: string; args: string[] } {
+  if (agent === 'claude-code') {
+    return {
+      bin: 'claude',
+      args: ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--allowedTools', ...CLAUDE_ALLOWED, '--disallowedTools', 'Write(data/**)', 'Edit(data/**)'],
+    }
+  }
+  return {
+    bin: 'codex',
+    // 조사에 네트워크가 필요하다. 쓰기는 저장소 폴더 안으로 막는다
+    args: ['exec', '--json', '--skip-git-repo-check', '-C', repoRoot, '-s', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true', prompt],
+  }
+}
+
+type Active = { child: ChildProcess; runId: string }
+const active = new Map<string, Active>()
+
+export class RunError extends Error {
+  readonly code: string
+  readonly data: unknown
+  constructor(code: string, message: string, data?: unknown) {
+    super(message)
+    this.code = code
+    this.data = data
+  }
+}
+
+export function enabledSkills(root: string, repoRoot: string, kind: SkillInfo['kind']): SkillInfo[] {
+  const path = abs(root, 'sources.json')
+  const conf = existsSync(path) ? s.sources.safeParse(JSON.parse(readFileSync(path, 'utf8'))) : null
+  const on = conf?.success ? conf.data.skills : {}
+  return listSkills(repoRoot).filter((x) => x.kind === kind && on[x.name]?.enabled)
+}
+
+export function startAgentRun(opts: { root: string; repoRoot: string; agent: AgentId; task: Task; skills?: string[]; target?: string | null; skipLogin?: string[] }): { id: string } {
+  const agents = detectAgents()
+  const info = agents.find((a) => a.id === opts.agent)
+  if (!info?.installed) throw new RunError('agent-missing', `${info?.label ?? opts.agent}를 찾지 못했습니다. 설치한 뒤 다시 해 주세요.`)
+  if ([...active.values()].length > 0) throw new RunError('busy', '이미 실행 중인 일이 있습니다. 끝나거나 멈춘 뒤 다시 해 주세요.')
+
+  const kind = opts.task === 'find-jobs' ? 'source' : opts.task === 'research-company' ? 'company' : null
+  const chosen = opts.skills ?? (kind ? enabledSkills(opts.root, opts.repoRoot, kind).map((x) => x.name) : [])
+  const skills = chosen.filter((x) => !(opts.skipLogin ?? []).includes(x))
+  if (kind && skills.length === 0) throw new RunError('no-skills', '켜 둔 조사 스킬이 없습니다. 조사 소스에서 먼저 켜 주세요.')
+
+  const { id } = ops.startRun(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills }, 'system')
+  const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null)
+  const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
+  const log = createWriteStream(join(opts.root, 'runs', `${id}.log`))
+  log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
+  const child = spawn(cmd.bin, cmd.args, {
+    cwd: opts.repoRoot,
+    env: { ...process.env, JOBVAULT_ACTOR: `agent:${opts.agent}`, JOBVAULT_RUN_ID: id, JOBVAULT_DATA: opts.root },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  child.stdout?.pipe(log, { end: false })
+  child.stderr?.pipe(log, { end: false })
+  active.set(id, { child, runId: id })
+
+  child.on('close', (code) => {
+    active.delete(id)
+    log.end(`\n[끝남: 종료 코드 ${code}]\n`)
+    closeIfOpen(opts.root, id, code === 0 ? 'done' : 'failed', code === 0 ? [] : [`에이전트가 종료 코드 ${code}로 끝났습니다. runs/${id}.log 를 보세요.`])
+  })
+  child.on('error', (e) => {
+    active.delete(id)
+    closeIfOpen(opts.root, id, 'failed', [`에이전트를 실행하지 못했습니다: ${e.message}`])
+  })
+  return { id }
+}
+
+// 에이전트가 jv run finish 를 하지 않고 끝났으면 서버가 닫는다. 검사에 실패하면 check-failed
+function closeIfOpen(root: string, id: string, status: 'done' | 'failed' | 'stopped', errors: string[]) {
+  const path = abs(root, `runs/${id}.json`)
+  if (!existsSync(path)) return
+  const run = s.run.safeParse(JSON.parse(readFileSync(path, 'utf8')))
+  if (!run.success || run.data.status !== 'running') return
+  const bad = check(root).issues.filter((i) => i.level === 'error')
+  const final = bad.length > 0 && status === 'done' ? 'check-failed' : status
+  ops.finishRun(root, id, final, [...errors, ...bad.slice(0, 20).map((i) => `${i.file} ${i.path}: ${i.message}`)], 'system')
+}
+
+export function stopRun(root: string, id: string): boolean {
+  const a = active.get(id)
+  if (!a) {
+    closeIfOpen(root, id, 'stopped', ['사용자가 멈췄습니다'])
+    return false
+  }
+  a.child.kill('SIGTERM')
+  setTimeout(() => a.child.kill('SIGKILL'), 5000).unref()
+  closeIfOpen(root, id, 'stopped', ['사용자가 멈췄습니다'])
+  return true
+}
+
+// ---------------------------------------------------------------- 로그인 확인
+
+// 스킬의 login-check 스크립트를 돌린다. 스크립트는 한 줄 JSON {"status":"ok"|"login_required"} 를 낸다
+export function checkLogin(skill: SkillInfo): 'ok' | 'login_required' | 'unknown' {
+  if (!skill.loginCheck) return 'unknown'
+  const script = join(skill.dir, skill.loginCheck)
+  if (!existsSync(script)) return 'unknown'
+  const r = spawnSync(process.execPath, [script], { encoding: 'utf8', timeout: 90_000 })
+  const line = `${r.stdout ?? ''}\n${r.stderr ?? ''}`.split('\n').reverse().find((l) => l.trim().startsWith('{'))
+  try {
+    const st = (JSON.parse(line ?? '{}') as { status?: string }).status
+    return st === 'ok' || st === 'login_required' ? st : 'unknown'
+  } catch {
+    return 'unknown'
+  }
+}
+
+// 로그인 창을 ego lite에 열어 둔다(사람이 직접 로그인한다)
+export function openLoginPage(skill: SkillInfo): boolean {
+  if (!skill.site) return false
+  const script = `const t = await taskSpace("jobvault 로그인: ${skill.label.replace(/"/g, '')}"); const p = t.page("p1"); await p.goto(${JSON.stringify(skill.site)}, { timeout: 40000 }); await t.handOff(); console.log("@@OK@@");`
+  const r = spawnSync('ego-browser', ['nodejs'], { input: script, encoding: 'utf8', timeout: 60_000 })
+  return `${r.stdout ?? ''}${r.stderr ?? ''}`.includes('@@OK@@')
+}
+
+export function runningIds(): string[] {
+  return [...active.keys()]
+}

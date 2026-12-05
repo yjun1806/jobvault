@@ -5,6 +5,7 @@ import type { Hono, Context } from 'hono'
 import * as ops from '../core/ops.ts'
 import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
+import { detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
 
@@ -105,5 +106,53 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     const p = abs(root, rel)
     if (!existsSync(p)) return c.text('파일이 없습니다', 404)
     return c.body(readFileSync(p), 200, { 'Content-Type': MIME[extname(p).toLowerCase()] ?? 'application/octet-stream' })
+  })
+}
+
+// ---------------------------------------------------------------- 에이전트 실행
+
+export function mountRunApi(app: Hono, root: string, repoRoot: string) {
+  app.get('/api/agents', (c) => c.json(detectAgents()))
+
+  // 로그인이 필요한 켜진 스킬의 로그인 상태를 확인한다
+  app.post('/api/login-check', async (c) => {
+    const { kind } = await json(c)
+    const list = enabledSkills(root, repoRoot, kind === 'source' ? 'source' : 'company').filter((s) => s.needs.includes('login'))
+    const result = list.map((s) => {
+      const status = checkLogin(s)
+      ops.setLoginStatus(root, s.name, status, 'system')
+      return { name: s.name, label: s.label, status }
+    })
+    return c.json({ ok: true, result })
+  })
+
+  app.post('/api/login-open', async (c) => {
+    const { skill } = await json(c)
+    const s = listSkills(repoRoot).find((x) => x.name === skill)
+    if (!s) return c.json({ ok: false, message: '모르는 스킬입니다' }, 404)
+    return c.json({ ok: openLoginPage(s) })
+  })
+
+  app.post('/api/runs', async (c) => {
+    const body = await json(c)
+    try {
+      const r = startAgentRun({
+        root, repoRoot,
+        agent: body.agent as AgentId,
+        task: body.task as Task,
+        skills: Array.isArray(body.skills) ? body.skills.map(String) : undefined,
+        target: typeof body.target === 'string' ? body.target : null,
+        skipLogin: Array.isArray(body.skipLogin) ? body.skipLogin.map(String) : [],
+      })
+      return c.json({ ok: true, ...r })
+    } catch (e) {
+      if (e instanceof RunError) return c.json({ ok: false, code: e.code, message: e.message }, 409)
+      throw e
+    }
+  })
+
+  app.post('/api/runs/:id/stop', (c) => {
+    stopRun(root, c.req.param('id'))
+    return c.json({ ok: true })
   })
 }

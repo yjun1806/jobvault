@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "createdAt": "2026-12-05T11:38:57+09:00",
-  "updatedAt": "2026-12-05T11:38:57+09:00",
+  "createdAt": "2026-12-05T11:56:04+09:00",
+  "updatedAt": "2026-12-05T11:56:04+09:00",
   "updatedBy": "user",
   "id": "J-0007",
   "title": "풀스택 개발자 (Java, Vue)",
@@ -12,8 +12,8 @@
       "site": "원티드",
       "url": "https://example.com/wanted/wd/100900",
       "postingId": null,
-      "foundAt": "2026-12-05T11:38:57+09:00",
-      "lastSeenAt": "2026-12-05T11:38:57+09:00",
+      "foundAt": "2026-12-05T11:56:04+09:00",
+      "lastSeenAt": "2026-12-05T11:56:04+09:00",
       "open": true
     }
   ],
@@ -49,7 +49,7 @@
       "Java 필수인데 경험이 없다",
       "경력 5년 이상"
     ],
-    "scoredAt": "2026-12-05T11:38:57+09:00"
+    "scoredAt": "2026-12-05T11:56:04+09:00"
   },
   "runId": null,
   "possibleDuplicateOf": [],

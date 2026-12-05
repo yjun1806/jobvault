@@ -1,6 +1,6 @@
 // examples/data 에 가상 데이터를 만든다. 회사와 사람은 모두 지어낸 것이다.
 //   node scripts/seed-examples.ts
-import { rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as ops from '../src/core/ops.ts'
 import * as s from '../src/shared/schema/index.ts'
@@ -12,6 +12,7 @@ rmSync(root, { recursive: true, force: true })
 ops.initVault(root)
 
 const agent = 'agent:claude-code'
+const require_ = (rel: string) => readFileSync(join(root, rel + '.json'), 'utf8')
 const user = 'user'
 const t = nowIso()
 const meta = (by: string) => ({ schemaVersion: 1 as const, createdAt: t, updatedAt: t, updatedBy: by })
@@ -45,7 +46,7 @@ single('profile/preferences.json', s.preferences, {
   employmentTypes: ['full-time'],
   salaryMin: null,
   avoid: [],
-  commute: { from: '합정역', fromCoords: null, maxMinutes: 70, mode: 'transit' },
+  commute: { from: '합정역', fromCoords: { lat: 37.5499338, lng: 126.9145408 }, maxMinutes: 70, mode: 'transit' },
 })
 single('settings.json', s.settings, { ...meta(user), defaultAgent: 'claude-code', browser: 'ego-lite', mapSite: 'naver', theme: 'system' })
 
@@ -54,7 +55,7 @@ const v = (value: 'good' | 'ok' | 'weak' | 'unknown', why: string, url?: string)
 ops.upsertCompany(root, {
   id: 'soop-medi', name: '숲메디', aliases: ['SoopMedi'], homepage: 'https://example.com/soop-medi', industry: ['헬스케어', 'B2B SaaS'],
   size: { employees: 48, asOf: today() }, funding: '시리즈 B', founded: 2019,
-  address: { text: '서울 강남구 역삼로3길 11', coords: null },
+  address: { text: '서울 강남구 역삼로3길 11', coords: { lat: 37.4955, lng: 127.0312 } },
   summary: '동네 병원의 예약과 접수를 웹으로 옮기는 서비스를 만든다.',
   verdicts: { growth: v('good', '2025년 투자 유치, 고객 병원이 1년 새 두 배', 'https://example.com/news/1'), reputation: v('ok', '리뷰 11건, 최근 글에서 야근 언급', 'https://example.com/reviews'), benefits: v('unknown', '') },
   pros: ['동료가 친절하고 코드 리뷰가 꼼꼼하다'], cons: ['출시 직전에 야근이 몰린다'], askInInterview: ['프론트엔드 팀 규모와 코드 리뷰 방식'],
@@ -105,6 +106,15 @@ ops.setApplication(root, app3.id, {
   result: { outcome: 'rejected', at: day(-5), stageReached: 'screening', reason: 'Java 필수 조건', offer: null },
   retro: { worked: [], improve: ['필수 기술을 먼저 확인한다'], lessons: ['필수 기술이 하나라도 없으면 적합도를 크게 깎는다'] },
 }, user)
+
+// 지도에 찍을 좌표와 출퇴근(가상 회사, 실제 지역)
+const place = (id: string, text: string, lat: number, lng: number, minutes: number, route: string) =>
+  ops.upsertCompany(root, { id, name: (JSON.parse(require_('companies/' + id)) as { name: string }).name, address: { text, coords: { lat, lng } }, commute: { minutes, route, via: 'naver', mode: 'transit', from: '합정역', basis: '평일 오전 출발', measuredAt: today() } }, agent)
+place('noeul-labs', '서울 성동구 성수이로 113', 37.5446, 127.0557, 32, '2호선 25분, 도보 7분')
+place('ongyeol-commerce', '서울 마포구 양화로 45', 37.5520, 126.9190, 12, '6호선 5분, 도보 7분')
+place('haneul-logistics', '경기 성남시 분당구 판교역로 235', 37.4021, 127.1086, 63, '6호선 12분, 직행좌석버스 32분, 도보 10분')
+place('haean-system', '서울 구로구 디지털로 300', 37.4846, 126.8970, 34, '2호선 25분, 도보 9분')
+ops.upsertCompany(root, { id: 'saebyeok-edu', name: '새벽에듀', address: { text: null, coords: null } }, agent)
 
 ops.addWatch(root, { name: '새벽에듀', careersUrl: 'https://example.com/saebyeok/careers', companyId: 'saebyeok-edu' }, user)
 

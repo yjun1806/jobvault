@@ -1,0 +1,196 @@
+// 에이전트 실행: 고르기 창(로그인 확인 포함)과 진행 표시
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple } from '@phosphor-icons/react'
+import type { Run, VaultState } from '../lib/types.ts'
+import { api, errorText, type AgentInfo } from '../lib/api.ts'
+import { Badge } from './ui.tsx'
+import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
+import { useSave, SaveStatus } from './forms.tsx'
+
+export type RunTask = 'find-jobs' | 'research-company' | 'import-resume' | 'commute'
+type Request = { task: RunTask; target?: string | null }
+
+const TASK_TITLE: Record<RunTask, string> = {
+  'find-jobs': '공고 찾기',
+  'research-company': '회사 조사',
+  'import-resume': '이력서로 이력 채우기',
+  commute: '출퇴근 시간 재기',
+}
+
+const Ctx = createContext<(r: Request) => void>(() => {})
+export const useRunAgent = () => useContext(Ctx)
+
+export function RunProvider({ state, children }: { state: VaultState | null; children: ReactNode }) {
+  const [req, setReq] = useState<Request | null>(null)
+  return (
+    <Ctx.Provider value={setReq}>
+      {children}
+      {req && state ? <RunDialog req={req} state={state} onClose={() => setReq(null)} /> : null}
+    </Ctx.Provider>
+  )
+}
+
+function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; onClose: () => void }) {
+  const [agents, setAgents] = useState<AgentInfo[] | null>(null)
+  const [agent, setAgent] = useState<string>(state.singles.settings?.defaultAgent ?? 'claude-code')
+  const [login, setLogin] = useState<{ name: string; label: string; status: string }[] | null>(null)
+  const [skip, setSkip] = useState<string[]>([])
+  const [checking, setChecking] = useState(false)
+  const save = useSave()
+  const needsLoginCheck = req.task === 'research-company' || req.task === 'find-jobs'
+
+  useEffect(() => {
+    void api.agents().then((a) => {
+      setAgents(a)
+      const installed = a.filter((x) => x.installed)
+      if (installed.length > 0 && !installed.some((x) => x.id === agent)) setAgent(installed[0]!.id)
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const recheck = async () => {
+    setChecking(true)
+    try {
+      const r = await api.loginCheck(req.task === 'research-company' ? 'company' : 'source')
+      setLogin(r.result)
+    } catch (e) {
+      setLogin([])
+      save.run(() => Promise.reject(e))
+    } finally {
+      setChecking(false)
+    }
+  }
+  useEffect(() => { if (needsLoginCheck) void recheck() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const blocked = (login ?? []).filter((l) => l.status === 'login_required' && !skip.includes(l.name))
+  const enabledSources = Object.entries(state.singles.sources?.skills ?? {}).filter(([, v]) => v.enabled).map(([k]) => k)
+
+  return (
+    <div className="ui-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <section className="ui-dialog ui-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="run-title">
+        <div className="ui-dialog__head">
+          <h2 className="ui-dialog__title" id="run-title">{TASK_TITLE[req.task]}{req.target ? `: ${req.target}` : ''}</h2>
+          <button type="button" className="ui-dialog__close" aria-label="닫기" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div className="ui-dialog__body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {req.task === 'find-jobs' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ font: '500 13px/20px var(--font-sans)', color: 'var(--text-2)' }}>조사할 곳 {enabledSources.length}곳</span>
+              <div className="app-chips">{enabledSources.map((s) => <span className="ui-tag" key={s}>{s}</span>)}</div>
+            </div>
+          ) : null}
+
+          {needsLoginCheck && (checking || (login && login.length > 0)) ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <span style={{ font: '500 13px/20px var(--font-sans)', color: 'var(--text-2)' }}>로그인이 필요한 곳</span>
+              {checking ? <span className="app-saved"><span className="ui-spinner" aria-hidden />ego lite에서 로그인 상태를 확인하는 중</span> : null}
+              {(login ?? []).map((l) => (
+                <div className="app-todo__row" key={l.name} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-md)' }}>
+                  {l.status === 'ok' ? <CheckCircle size={20} color="var(--success)" aria-hidden /> : <WarningCircle size={20} color="var(--warning)" aria-hidden />}
+                  <div className="app-todo__what"><span className="app-todo__title">{l.label}</span><span className="app-todo__meta">{l.name}</span></div>
+                  {l.status === 'ok' ? <Badge tone="success">로그인됨</Badge> : skip.includes(l.name) ? <Badge>이번에는 뺌</Badge> : (
+                    <>
+                      <Badge tone="warning">{l.status === 'login_required' ? '로그인 필요' : '확인 못 함'}</Badge>
+                      <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void save.run(() => api.loginOpen(l.name), 'ego lite에 로그인 창을 열었습니다. 직접 로그인한 뒤 다시 확인을 눌러 주세요')}><ArrowSquareOut size={14} aria-hidden />로그인 창 열기</button>
+                      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setSkip([...skip, l.name])}>빼고 조사</button>
+                    </>
+                  )}
+                </div>
+              ))}
+              {login && login.some((l) => l.status !== 'ok') ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => void recheck()}><ArrowClockwise size={14} aria-hidden />로그인했습니다, 다시 확인</button> : null}
+              <span className="app-saved"><LockSimple size={14} aria-hidden />비밀번호는 jobvault와 에이전트가 받지 않습니다. 로그인은 ego lite 창에서 직접 합니다.</span>
+            </div>
+          ) : null}
+
+          <fieldset className="ui-selectable-card-group">
+            <legend>어떤 에이전트로 할까요?</legend>
+            {agents === null ? <div className="ui-skeleton" style={{ height: 64 }} /> : agents.map((a) => (
+              <label className="ui-selectable-card" key={a.id}>
+                <input className="ui-selectable-card__input" type="radio" name="run-agent" value={a.id} checked={agent === a.id} disabled={!a.installed} onChange={() => setAgent(a.id)} />
+                <span className="ui-selectable-card__body">
+                  <span className="ui-selectable-card__head">{a.label} {a.installed ? <Badge tone="success">설치됨</Badge> : <Badge>찾지 못함</Badge>}</span>
+                  <span className="ui-selectable-card__desc">{a.installed ? `버전 ${a.version}` : '설치하면 여기서 고를 수 있습니다'}</span>
+                </span>
+                <span className="ui-selectable-card__mark" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div className="ui-alert" role="note">
+            <Info size={20} aria-hidden />
+            <div className="ui-alert__body"><div className="ui-alert__text">에이전트는 이 저장소의 스킬로 일하고 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 프로필은 그 에이전트를 만든 회사의 서비스로 전달됩니다. 브라우저가 필요한 곳은 ego lite를 추천합니다.</div></div>
+          </div>
+        </div>
+        <div className="ui-dialog__foot">
+          <span style={{ marginRight: 'auto' }}><SaveStatus state={save.state} /></span>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>취소</button>
+          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.installed && a.id === agent) || checking || blocked.length > 0}
+            onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, skipLogin: skip }); onClose() }, '시작했습니다')}>
+            <MagnifyingGlass size={18} aria-hidden />{blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+// 진행 중이거나 방금 끝난 실행을 위쪽에 보여 준다
+export function RunPanel({ state }: { state: VaultState }) {
+  const runs = Object.values(state.runs).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+  const latest = runs[0]
+  const [hidden, setHidden] = useState<string | null>(null)
+  const save = useSave()
+  if (!latest || hidden === latest.id) return null
+  const finishedLongAgo = latest.finishedAt && Date.now() - Date.parse(latest.finishedAt) > 10 * 60_000
+  if (latest.status !== 'running' && finishedLongAgo) return null
+  const done = latest.steps.filter((s) => s.status === 'done' || s.status === 'failed' || s.status === 'skipped').length
+  const added = latest.steps.reduce((n, s) => n + s.added, 0)
+  const agentLabel = latest.agent === 'claude-code' ? 'Claude Code' : latest.agent === 'codex' ? 'Codex' : '에이전트'
+  return (
+    <section className="ui-card" aria-label="에이전트 실행" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+        {latest.status === 'running' ? <span role="status"><span className="ui-spinner" aria-hidden /><span className="ui-sr-only">진행 중</span></span> : <Badge tone={runStatusTone[latest.status]}>{runStatusLabel[latest.status]}</Badge>}
+        <h2 className="ui-heading ui-heading--3" style={{ margin: 0 }}>{agentLabel}{latest.status === 'running' ? '가 일하고 있습니다' : '의 실행'}: {TASK_TITLE[latest.task as RunTask] ?? latest.task}</h2>
+        <span style={{ flex: 1 }} />
+        {latest.status === 'running'
+          ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void save.run(() => api.stopRun(latest.id), '멈췄습니다')}><Pause size={14} aria-hidden />멈추기</button>
+          : <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label="닫기" onClick={() => setHidden(latest.id)}><X size={14} /></button>}
+      </div>
+      {latest.steps.length > 0 ? (
+        <div className="ui-progress-field">
+          <div className="ui-progress-field__head"><span className="ui-progress-field__label">{latest.steps.length}개 중 {done}개 끝남</span><span className="ui-progress-field__value">새로 더한 것 {added}건</span></div>
+          <div className="ui-progress" role="progressbar" aria-valuemin={0} aria-valuemax={latest.steps.length} aria-valuenow={done} style={{ ['--_v' as string]: latest.steps.length ? done / latest.steps.length : 0 }}><div className="ui-progress__bar" /></div>
+        </div>
+      ) : null}
+      <StepRows run={latest} />
+      {latest.errors.length > 0 ? <ul className="app-issues">{latest.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
+      <SaveStatus state={save.state} />
+    </section>
+  )
+}
+
+function StepRows({ run }: { run: Run }) {
+  if (run.steps.length === 0) return null
+  const label = { pending: '기다림', running: '하는 중', done: '끝남', failed: '실패', skipped: '건너뜀' } as const
+  const tone = { pending: 'neutral', running: 'info', done: 'success', failed: 'danger', skipped: 'neutral' } as const
+  return (
+    <div>
+      {run.steps.map((s) => (
+        <div key={s.skill} style={{ display: 'grid', gridTemplateColumns: '200px 96px minmax(0,1fr)', gap: 16, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--border)', font: '400 14px/20px var(--font-sans)' }}>
+          <span style={{ fontWeight: 500 }}>{s.skill}</span>
+          <span><Badge tone={tone[s.status]}>{label[s.status]}</Badge></span>
+          <span style={{ color: 'var(--text-2)' }}>{s.note || (s.added || s.updated ? `더함 ${s.added}, 고침 ${s.updated}` : '')}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function errorOf(e: unknown) {
+  return errorText(e)
+}

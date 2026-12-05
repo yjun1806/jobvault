@@ -65,7 +65,7 @@ else {
       const minutes = Number(best[2] || 0) * 60 + Number(best[3]);
       const first = best[4].split("상세보기")[0]; // 「최적」 경로 하나만. 다음 후보가 섞이지 않게
       const segs = [...first.matchAll(/(도보|[가-힣A-Za-z0-9]*지하철|[가-힣]*버스|택시)\\s?(\\d+시간\\s?)?(\\d+)분/g)].map((m) => m[0].replace(/\\s+/g, " "));
-      await done({ ok: true, minutes, route: segs.slice(0, 8).join(", "), fromLabel: a.label, toLabel: b.label, mode: IN.mode, url });
+      await done({ ok: true, minutes, route: segs.slice(0, 8).join(", "), fromLabel: a.label, toLabel: b.label, mode: IN.mode, url, fromToken: a.token, toToken: b.token });
     }
   }
 }
@@ -82,6 +82,18 @@ if (!line) {
   console.log(JSON.stringify({ ok: false, step: 'ego-browser', message: '결과를 받지 못했습니다', stderr: (r.stderr ?? '').slice(-600) }))
   process.exit(1)
 }
-const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean }
-console.log(JSON.stringify(result))
+const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean; fromToken?: string; toToken?: string }
+
+// 네이버 위치 값 → 좌표. 값 = (경도나 위도 × 1천만 + 20억)을 62진수(0-9, a-z, A-Z)로 적은 것
+const ALPHA = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const unbase = (t: string) => [...t].reduce((n, ch) => n * 62 + ALPHA.indexOf(ch), 0)
+function coords(token: string | undefined): { lat: number; lng: number } | null {
+  const [x, y] = (token ?? '').split(',')
+  if (!x || !y || !/^[0-9a-zA-Z]+$/.test(x + y)) return null
+  const lng = (unbase(x) - 2e9) / 1e7
+  const lat = (unbase(y) - 2e9) / 1e7
+  return lat > 30 && lat < 45 && lng > 120 && lng < 135 ? { lat, lng } : null
+}
+const { fromToken, toToken, ...rest } = result
+console.log(JSON.stringify(result.ok ? { ...rest, fromCoords: coords(fromToken), toCoords: coords(toToken) } : rest))
 process.exit(result.ok ? 0 : 1)

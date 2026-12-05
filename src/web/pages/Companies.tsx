@@ -4,6 +4,7 @@ import { Badge, Empty, Fit, Meta, Section, Chips } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { monthDay, monthDayTime } from '../lib/format.ts'
 import { verdictLabel, verdictTone } from '../lib/labels.ts'
+import { useRunAgent } from '../components/Run.tsx'
 
 export function Companies({ state, selectedId }: { state: VaultState; selectedId: string | null }) {
   const list = Object.values(state.companies).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
@@ -36,6 +37,7 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
 }
 
 function CompanyDetail({ c, state }: { c: Company; state: VaultState }) {
+  const run = useRunAgent()
   const jobs = Object.values(state.jobs).filter((j) => j.companyId === c.id && j.mergedInto === null)
   const v = c.verdicts
   return (
@@ -51,7 +53,10 @@ function CompanyDetail({ c, state }: { c: Company; state: VaultState }) {
             {c.size.employees !== null ? <span className="ui-tag">직원 {c.size.employees}명</span> : null}
           </div>
         </div>
-        <span className="app-saved">{c.researchedAt ? `${monthDayTime(c.researchedAt)} 조사` : '아직 조사 전'}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'research-company', target: `${c.name} (companies/${c.id}.json)` })}>{c.researchedAt ? '다시 조사하기' : '조사하기'}</button>
+          <span className="app-saved">{c.researchedAt ? `${monthDayTime(c.researchedAt)} 조사` : '아직 조사 전'}</span>
+        </div>
       </div>
 
       <section className="app-verdicts" aria-label="한눈에 보는 판단">
