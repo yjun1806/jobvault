@@ -4,6 +4,7 @@ description: 리멤버 커리어에서 내 조건에 맞는 경력직 공고와 
 jobvault:
   kind: source
   label: 리멤버
+  summary: 리멤버 커리어의 경력직 공고와 내가 받은 제안을 읽습니다.
   site: https://career.rememberapp.co.kr/job/postings
   needs: [browser, login]
   loginCheck: scripts/login-check.ts

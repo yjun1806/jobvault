@@ -4,6 +4,7 @@ description: 잡코리아에서 내 조건에 맞는 개발 공고를 찾아 job
 jobvault:
   kind: source
   label: 잡코리아
+  summary: 잡코리아에서 내 조건에 맞는 공고를 찾습니다.
   site: https://www.jobkorea.co.kr
   needs: [browser]
 ---

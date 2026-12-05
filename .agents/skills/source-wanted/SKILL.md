@@ -4,6 +4,7 @@ description: 원티드에서 내 조건에 맞는 개발 공고를 찾아 jobvau
 jobvault:
   kind: source
   label: 원티드
+  summary: 원티드에서 내 조건에 맞는 공고를 찾습니다.
   site: https://www.wanted.co.kr
   needs: [browser]
 ---

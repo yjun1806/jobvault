@@ -4,6 +4,7 @@ description: 잡플래닛에서 회사 평점, 리뷰 흐름, 장단점, 연봉 
 jobvault:
   kind: company
   label: 잡플래닛
+  summary: 잡플래닛의 평점, 리뷰 흐름, 장단점, 연봉 정보를 요약합니다.
   site: https://www.jobplanet.co.kr/
   needs: [browser, login]
   loginCheck: scripts/login-check.ts

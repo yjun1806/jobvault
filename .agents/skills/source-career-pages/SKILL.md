@@ -4,6 +4,7 @@ description: 지켜볼 회사(data/watchlist.json)의 채용 페이지에서 내
 jobvault:
   kind: source
   label: 채용 페이지
+  summary: 지켜볼 회사로 적어 둔 곳의 채용 페이지에서 열린 공고를 찾습니다.
   needs: [browser]
 ---
 

@@ -20,7 +20,7 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
           <a className="app-src app-link" key={c.id} href={href('companies', c.id)}>
             <div className="app-src__head">
               <span className="app-src__logo" aria-hidden>{c.name.slice(0, 1)}</span>
-              <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{c.name}</div><div className="app-src__skill">{c.industry.join(', ') || '분야 미상'}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{c.name}</div><div className="app-src__meta">{c.industry.join(', ') || '분야 미상'}</div></div>
             </div>
             <div className="app-src__stats">
               <span>공고 <b>{jobsOf(c.id).length}</b></span>
@@ -85,7 +85,7 @@ function CompanyDetail({ c, state }: { c: Company; state: VaultState }) {
               <ul className="app-reasons">{c.askInInterview.map((x) => <li key={x}><Question size={16} className="ui-icon" aria-hidden />{x}</li>)}</ul>
             </Section>
           ) : null}
-          <Section title="이 회사 공고" divided>
+          <Section title="이 회사 공고">
             {jobs.length === 0 ? <p className="app-muted">지금 보고 있는 공고가 없습니다.</p> : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {jobs.map((j) => (

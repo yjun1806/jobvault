@@ -4,6 +4,7 @@ description: 링커리어(linkareer.com)에서 신입과 인턴 개발 공고를
 jobvault:
   kind: source
   label: 링커리어
+  summary: 신입과 인턴 공고가 많은 링커리어에서 찾습니다.
   site: https://linkareer.com/list/recruit
   needs: [browser]
 ---

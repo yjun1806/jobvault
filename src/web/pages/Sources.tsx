@@ -60,12 +60,11 @@ export function SkillGrid({ skills, state, loading, empty }: { skills: SkillInfo
             <article className="app-src" key={s.name}>
               <div className="app-src__head">
                 <span className="app-src__logo" aria-hidden>{s.label.slice(0, 1)}</span>
-                <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div><div className="app-src__skill">{s.name}{s.local ? ' (내가 고친 판)' : ''}</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div>{s.local ? <div className="app-src__meta">내가 고친 판</div> : null}</div>
                 <Switch label={`${s.label} 켜기`} checked={st?.enabled ?? false} onChange={(v) => void save.run(() => api.setSource(s.name, v), v ? `${s.label}을 켰습니다` : `${s.label}을 껐습니다`)} />
               </div>
-              <div className="app-src__stats"><span>{s.description}</span></div>
+              <p className="app-src__desc">{s.summary}</p>
               <div className="app-src__foot">
-                {s.needs.includes('browser') ? <span className="ui-tag">ego lite 추천</span> : null}
                 {s.needs.includes('login') ? (login === 'ok' ? <Badge tone="success">로그인됨</Badge> : login === 'login_required' ? <Badge tone="warning">로그인 필요</Badge> : <span className="ui-tag">로그인 필요</span>) : null}
                 {st?.lastRunAt ? <span className="app-saved">{relativeIso(st.lastRunAt)} 조사</span> : null}
               </div>

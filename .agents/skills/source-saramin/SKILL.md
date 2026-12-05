@@ -4,6 +4,7 @@ description: 사람인에서 내 조건에 맞는 개발 공고를 찾아 jobvau
 jobvault:
   kind: source
   label: 사람인
+  summary: 사람인에서 내 조건에 맞는 공고를 찾습니다.
   site: https://www.saramin.co.kr
   needs: [browser]
 ---

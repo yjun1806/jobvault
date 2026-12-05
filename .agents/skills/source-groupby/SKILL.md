@@ -4,6 +4,7 @@ description: 그룹바이(groupby.kr)에서 내 조건에 맞는 스타트업 �
 jobvault:
   kind: source
   label: 그룹바이
+  summary: 스타트업 공고가 많은 그룹바이에서 내 조건에 맞는 공고를 찾습니다.
   site: https://groupby.kr/positions
   needs: [browser]
 ---

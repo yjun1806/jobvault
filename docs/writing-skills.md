@@ -20,6 +20,7 @@ description: 원티드에서 내 조건에 맞는 개발 공고를 찾아 jobvau
 jobvault:
   kind: source                   # source(공고) | company(회사 조사) | helper
   label: 원티드                   # 화면에 보일 이름
+  summary: 원티드에서 내 조건에 맞는 공고를 찾습니다.  # 조사 소스 화면에 보일 한 줄(사람이 읽는 말로)
   site: https://www.wanted.co.kr # 로그인 창을 열 때 쓰는 주소
   needs: [browser]               # browser, login 중 필요한 것
   loginCheck: scripts/login-check.ts   # needs에 login이 있을 때만

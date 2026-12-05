@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileText, Folder, NotePencil, Plus } from '@phosphor-icons/react'
+import { FileText, Folder, NotePencil, Paperclip, Plus } from '@phosphor-icons/react'
 import type { Application, VaultState } from '../lib/types.ts'
 import { Badge, Section, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
@@ -107,7 +107,7 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
             <div className="app-toolbar" style={{ alignItems: 'flex-end' }}>
               <div style={{ width: 160 }}><Select label="다른 서류" value={docKind} onChange={setDocKind} options={[['portfolio', '포트폴리오'], ['cover-letter', '자기소개서'], ['answer', '지원서 답변'], ['other', '기타']]} /></div>
               <div style={{ flex: '1 1 200px' }}><TextInput label="이름" value={docLabel} onChange={setDocLabel} placeholder="예: 포트폴리오 12월판" /></div>
-              <input type="file" aria-label="파일 고르기" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} />
+              <label className="ui-btn ui-btn--secondary app-filepick"><input type="file" className="ui-sr-only" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} /><Paperclip size={16} aria-hidden /><span className="app-filepick__name">{docFile ? docFile.name : '파일 고르기'}</span></label>
               <button type="button" className="ui-btn ui-btn--secondary" disabled={!docFile && !docLabel} onClick={() => {
                 const fd = new FormData()
                 fd.set('kind', docKind)

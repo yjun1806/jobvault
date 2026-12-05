@@ -4,6 +4,7 @@ description: 점핏(사람인의 개발자 채용 서비스)에서 내 조건에
 jobvault:
   kind: source
   label: 점핏
+  summary: 사람인이 운영하는 개발자 채용 서비스 점핏에서 찾습니다.
   site: https://jumpit.saramin.co.kr
   needs: [browser]
 ---

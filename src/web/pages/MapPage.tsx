@@ -84,7 +84,10 @@ function MapView({ pins, from, limit, selected, onSelect, fromLabel }: { pins: P
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     m.on('error', (e: { error?: { message?: string } }) => { if (String(e.error?.message ?? '').includes('Failed to fetch')) setFailed(true) })
     map.current = m
-    return () => { m.remove(); map.current = null }
+    // 처음 그릴 때 틀 크기가 덜 정해져 있으면 지도가 일부만 그려진다. 틀이 바뀔 때마다 다시 맞춘다
+    const ro = new ResizeObserver(() => m.resize())
+    ro.observe(box.current)
+    return () => { ro.disconnect(); m.remove(); map.current = null }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

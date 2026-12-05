@@ -80,7 +80,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
           <div className="app-tablebox">
             <table className="ui-table">
-              <thead><tr><th scope="col">공고</th><th scope="col">경력</th><th scope="col">마감</th><th scope="col">출처</th><th scope="col">적합도</th></tr></thead>
+              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col">출처</th><th scope="col">적합도</th></tr></thead>
               <tbody>
                 {rows.map((j) => {
                   const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
@@ -88,12 +88,12 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                     <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
                       <td>
                         <a className="app-link" href={href('jobs', j.id)}>
-                          <span className="ui-table__primary">{j.title} {j.triage === 'new' ? <span className="app-new">NEW</span> : null}</span>
+                          <span className="ui-table__primary">{j.title} {j.triage === 'new' ? <span className="app-new">새</span> : null}</span>
                           <span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span>
                         </a>
                       </td>
-                      <td>{experienceText(j.experience)}</td>
-                      <td>{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
+                      <td className="app-wide-only">{experienceText(j.experience)}</td>
+                      <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
                       <td><span className="app-chips">{j.sources.map((s) => <span className="ui-tag" key={s.url}>{s.site}</span>)}</span></td>
                       <td><Fit score={j.fit?.score} /></td>
                     </tr>

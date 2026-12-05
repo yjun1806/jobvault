@@ -53,7 +53,7 @@ function ResumeList({ state }: { state: VaultState }) {
         <li className="ui-upload__item" key={r.id}>
           <div className="ui-upload__info">
             <span className="ui-upload__name">{r.label} {r.isSource ? <span className="ui-tag">이력의 원천</span> : null}</span>
-            <span className="ui-upload__size">{monthDay(r.date)} 판, 지원 {used(r.id)}건에 냄</span>
+            <span className="app-src__meta">{monthDay(r.date)} 판, 지원 {used(r.id)}건에 냄</span>
           </div>
           {r.file ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={`/api/files/resumes/${r.id}/${encodeURIComponent(r.file)}`} target="_blank" rel="noreferrer">열기</a> : null}
         </li>

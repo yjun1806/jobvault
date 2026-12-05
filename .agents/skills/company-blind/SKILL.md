@@ -4,6 +4,7 @@ description: 블라인드의 회사 페이지에서 평점과 최근 글의 분�
 jobvault:
   kind: company
   label: 블라인드
+  summary: 블라인드의 평점과 최근 글 분위기를 요약합니다.
   site: https://www.teamblind.com/kr/
   needs: [browser, login]
   loginCheck: scripts/login-check.ts
