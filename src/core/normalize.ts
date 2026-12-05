@@ -20,7 +20,7 @@ export function normalizeUrl(raw: string): string {
 }
 
 // 직무명: 괄호와 대괄호 안, 흔한 머리말과 꼬리말, 띄어쓰기와 기호를 걷어 낸다
-const NOISE = /(경력|신입|채용|모집|정규직|계약직|인턴|급구|우대|무관|공고|[0-9]+\s*년\s*(이상|이하)?|~|years?|senior|junior|sr\.?|jr\.?)/gi
+const NOISE = /(경력|신입|채용|모집|정규직|계약직|인턴|급구|우대|무관|공고|주니어|시니어|미드|리드급|[0-9]+\s*년\s*(이상|이하)?|~|years?|senior|junior|sr\.?|jr\.?)/gi
 
 export function normalizeTitle(raw: string): string {
   return raw
@@ -44,6 +44,9 @@ const SYNONYMS: [RegExp, string][] = [
   [/^(designer|디자이너)$/, 'designer'],
   [/^(product|프로덕트)$/, 'product'],
 ]
+
+// 직군을 나타내는 흔한 낱말
+const GENERIC = new Set(['frontend', 'backend', 'fullstack', 'developer', 'ios', 'android', 'data', 'ml', 'devops', 'designer', 'product', 'web', '웹', 'software', '소프트웨어', 'application', '앱', 'app'])
 
 function canonical(token: string): string {
   for (const [re, to] of SYNONYMS) if (re.test(token)) return to
@@ -71,7 +74,16 @@ export function similarTitles(a: string, b: string): boolean {
   const ta = titleTokens(a)
   const tb = titleTokens(b)
   if (ta.size === 0 || tb.size === 0) return false
-  const inter = [...ta].filter((t) => tb.has(t)).length
-  const union = new Set([...ta, ...tb]).size
-  return inter / union >= 0.5
+  // 직군 낱말(frontend, developer 등)만 겹치는 것은 비슷하다고 보지 않는다.
+  // 「커머스 프론트엔드」와 「풀필먼트 프론트엔드」는 다른 공고다
+  const da = [...ta].filter((t) => !GENERIC.has(t))
+  const db = [...tb].filter((t) => !GENERIC.has(t))
+  if (da.length > 0 && db.length > 0) {
+    const inter = da.filter((t) => db.includes(t)).length
+    return inter / new Set([...da, ...db]).size >= 0.5
+  }
+  // 한쪽이라도 직군 낱말뿐이면 직군 낱말이 같을 때만 비슷하다
+  const ga = [...ta].filter((t) => GENERIC.has(t)).sort().join(' ')
+  const gb = [...tb].filter((t) => GENERIC.has(t)).sort().join(' ')
+  return da.length + db.length <= 1 && ga === gb && ga.length > 0
 }

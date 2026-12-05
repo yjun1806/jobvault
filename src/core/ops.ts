@@ -497,7 +497,7 @@ export function addAppDocument(root: string, appId: string, input: { kind: 'port
   })
 }
 
-export function updateWatch(root: string, name: string, patch: { careersUrl?: string | null; checked?: boolean }, by: string): void {
+export function updateWatch(root: string, name: string, patch: { careersUrl?: string | null; companyId?: string | null; checked?: boolean }, by: string): void {
   withLock(root, () => {
     const path = abs(root, 'watchlist.json')
     if (!existsSync(path)) throw new ValidationError('지켜볼 회사', [{ path: 'name', message: '지켜볼 회사 목록이 없습니다' }])
@@ -506,6 +506,7 @@ export function updateWatch(root: string, name: string, patch: { careersUrl?: st
     const companies = cur.companies.map((c) => c.name !== name ? c : {
       ...c,
       ...(patch.careersUrl !== undefined ? { careersUrl: patch.careersUrl, kind: guessCareersKind(patch.careersUrl) } : {}),
+      ...(patch.companyId !== undefined ? { companyId: patch.companyId } : {}),
       ...(patch.checked ? { lastCheckedAt: nowIso() } : {}),
     })
     writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies }, by), '지켜볼 회사'))

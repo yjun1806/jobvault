@@ -32,6 +32,13 @@ describe('similarTitles', () => {
     expect(similarTitles('프론트엔드 개발자', '백엔드 개발자')).toBe(false)
     expect(similarTitles('iOS 개발자', 'Android 개발자')).toBe(false)
   })
+  it('직군 낱말만 겹치는 다른 공고는 비슷하지 않다', () => {
+    expect(similarTitles('커머스 주니어 프론트엔드', '풀필먼트 주니어 프론트엔드')).toBe(false)
+    expect(similarTitles('결제 백엔드 개발자', '정산 백엔드 개발자')).toBe(false)
+  })
+  it('직군 낱말에 사업 낱말이 하나 더 붙은 정도는 비슷하다', () => {
+    expect(similarTitles('Frontend Engineer', '커머스 프론트엔드 개발자')).toBe(true)
+  })
   it('빈 직무명은 비슷하지 않다', () => {
     expect(similarTitles('[경력]', '프론트엔드 개발자')).toBe(false)
   })
