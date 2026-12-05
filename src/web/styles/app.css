@@ -197,6 +197,12 @@
   .app-runlog__line--tool .app-runlog__text { color: var(--text-2); }
   .app-runlog__line--error .app-runlog__text { color: var(--danger-text); }
   .app-runlog__detail { font: 400 12px/18px var(--font-mono); color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* ego lite 확인 */
+  .app-browser { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-md); font: 400 14px/20px var(--font-sans); }
+  .app-steps { margin: var(--space-8) 0; padding-left: var(--space-20); font: 400 14px/22px var(--font-sans); }
+  .app-steps a { color: var(--accent-text); }
+  .app-ready { display: flex; flex-direction: column; gap: var(--space-8); }
+  .app-ready__label { font: 500 14px/20px var(--font-sans); color: var(--text); }
   /* 파일 고르기 버튼 */
   .app-filepick { max-width: 240px; cursor: pointer; }
   .app-filepick__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -7,7 +7,7 @@ import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
 import { readRunLog } from './runlog.ts'
 import { siteIcon } from './icons.ts'
-import { detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
+import { detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
 
@@ -124,6 +124,7 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 
 export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   app.get('/api/agents', (c) => c.json(detectAgents(c.req.query('fresh') === '1')))
+  app.get('/api/browser', (c) => c.json(detectBrowser(c.req.query('fresh') === '1')))
 
   // 실행 기록을 사람이 읽을 줄로(화면이 진행 중에 몇 초마다 다시 읽는다)
   app.get('/api/runs/:id/log', (c) => {

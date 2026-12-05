@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
 import type { Run, VaultState } from '../lib/types.ts'
-import { api, errorText, type AgentInfo, type LogLine } from '../lib/api.ts'
+import { api, errorText, type AgentInfo, type BrowserInfo, type LogLine } from '../lib/api.ts'
 import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
@@ -38,6 +38,9 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   const [checking, setChecking] = useState(false)
   const save = useSave()
   const needsLoginCheck = req.task === 'research-company' || req.task === 'find-jobs'
+  const needsBrowser = req.task !== 'import-resume'
+  const browser = useBrowser()
+  const noBrowser = needsBrowser && browser.info !== null && !browser.info.installed
 
   useEffect(() => {
     void api.agents().then((a) => {
@@ -107,6 +110,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
             </div>
           ) : null}
 
+          {noBrowser ? <BrowserCheck info={browser.info} onRecheck={browser.recheck} /> : null}
           <AgentPicker agents={agents} agent={agent} onPick={setAgent} onRecheck={() => void api.agents(true).then(setAgents)} />
 
           <div className="ui-alert" role="note">
@@ -117,7 +121,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
         <div className="ui-dialog__foot">
           <span style={{ marginRight: 'auto' }}><SaveStatus state={save.state} /></span>
           <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>취소</button>
-          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0}
+          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0 || noBrowser}
             onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, skipLogin: skip }); onClose() }, '시작했습니다')}>
             <MagnifyingGlass size={18} aria-hidden />{blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
           </button>
@@ -211,7 +215,7 @@ export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤
         )
       })}
       {agents && agents.some((a) => !a.ready) ? (
-        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={onRecheck}><ArrowClockwise size={14} aria-hidden />로그인했습니다, 다시 확인</button>
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={onRecheck}><ArrowClockwise size={14} aria-hidden />{agents.some((a) => a.installed) ? '로그인했습니다, 다시 확인' : '설치했습니다, 다시 확인'}</button>
       ) : null}
     </fieldset>
   )
@@ -260,5 +264,40 @@ export function RunLog({ runId, running }: { runId: string; running: boolean }) 
         </ol>
       )}
     </section>
+  )
+}
+
+// ego lite 확인. 공고와 회사 조사, 출퇴근 재기에 꼭 필요하다. 없으면 설치 방법을 보인다
+export function useBrowser() {
+  const [info, setInfo] = useState<BrowserInfo | null>(null)
+  const load = (fresh: boolean) => void api.browser(fresh).then(setInfo).catch(() => setInfo({ installed: false, version: null, path: null }))
+  useEffect(() => { load(false) }, [])
+  return { info, recheck: () => load(true) }
+}
+
+export function BrowserCheck({ info, onRecheck }: { info: BrowserInfo | null; onRecheck: () => void }) {
+  if (info === null) return <div className="ui-skeleton" style={{ height: 56 }} />
+  if (info.installed) {
+    return (
+      <div className="app-browser">
+        <CheckCircle size={20} color="var(--success)" aria-hidden />
+        <span><b>ego lite</b> 설치됨{info.version ? ` (버전 ${info.version})` : ''}</span>
+      </div>
+    )
+  }
+  return (
+    <div className="ui-alert ui-alert--warning" role="alert">
+      <WarningCircle size={20} aria-hidden />
+      <div className="ui-alert__body">
+        <div className="ui-alert__title">ego lite가 없습니다</div>
+        <div className="ui-alert__text">공고와 회사 조사, 출퇴근 재기는 ego lite 브라우저로 사이트를 읽습니다. 화면 보기와 지원 관리는 없어도 됩니다.</div>
+        <ol className="app-steps">
+          <li><a href="https://lite.ego.app/" target="_blank" rel="noreferrer noopener">lite.ego.app</a>에서 설치 파일을 받아 설치합니다.</li>
+          <li>ego lite를 열고 처음 설정을 끝냅니다.</li>
+          <li>아래 「설치했습니다, 다시 확인」을 누릅니다. 그래도 안 보이면 <code>./jobvault</code>를 다시 켭니다.</li>
+        </ol>
+        <div><button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={onRecheck}><ArrowClockwise size={14} aria-hidden />설치했습니다, 다시 확인</button></div>
+      </div>
+    </div>
   )
 }

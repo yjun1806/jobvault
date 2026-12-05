@@ -125,7 +125,7 @@ echo '{"title":"Product Detail & Travel Engineering 백엔드 엔지니어","com
   - `open-list`, `open-detail`: 주소가 틀렸거나 사이트가 느리다. 한 번만 다시 해 본다.
   - `permission-prompt`: ego lite 창에 브라우저 권한 창이 떠서 ego lite가 작업을 사람에게 넘겼다. 사용자에게 그 창을 닫아 달라고 하고, 닫았다고 하면 다시 실행한다.
   - `ego-browser`: ego lite가 없거나 꺼져 있다.
-- 링커리어는 페이지를 열 때마다 알림 권한을 묻는다. 그 창이 뜨면 ego lite가 멈추므로, 스크립트는 페이지가 알림 권한을 「거부됨」으로 보게 해 묻지 않게 한다. 브라우저 도구로 직접 할 때도 알림 창이 뜨면 「차단」을 누르거나 사용자에게 맡긴다.
+- 링커리어는 페이지를 열 때마다 알림 권한을 묻는다. 그 창이 뜨면 ego lite가 멈추므로, 스크립트는 페이지가 알림 권한을 「거부됨」으로 보게 해 묻지 않게 한다. ego lite로 직접 할 때도 알림 창이 뜨면 「차단」을 누르거나 사용자에게 맡긴다.
 - 화면이 바뀌어 스크립트가 빈 값을 내면, 원본을 `.agents/skills.local/source-linkareer/scripts/`로 복사해 그쪽을 고쳐 쓴다. 원본은 고치지 않고, 고친 판을 커밋하지 않는다.
 - 고칠 수 없으면 브라우저로 사람이 하듯 직접 한다. 목록 주소를 열고, 표를 읽고, 공고를 하나씩 연다.
 - 봇 확인 화면이 뜨거나 접근이 막히면 멈춘다. 우회하지 않는다. `pnpm -s jv run step <RUN-id> --skill source-linkareer --status failed --note "<이유>"`를 남긴다.

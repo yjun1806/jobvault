@@ -33,6 +33,7 @@ export const api = {
   addWatch: (name: string, url: string) => call('POST', '/api/watchlist', { name, url }),
   removeWatch: (name: string) => call('DELETE', `/api/watchlist/${encodeURIComponent(name)}`),
   skills: async () => (await fetch('/api/skills')).json() as Promise<SkillInfo[]>,
+  browser: async (fresh = false) => (await fetch(`/api/browser${fresh ? '?fresh=1' : ''}`)).json() as Promise<BrowserInfo>,
   agents: async (fresh = false) => (await fetch(`/api/agents${fresh ? '?fresh=1' : ''}`)).json() as Promise<AgentInfo[]>,
   startRun: (body: { agent: string; task: string; target?: string | null; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
   stopRun: (id: string) => call('POST', `/api/runs/${id}/stop`),
@@ -45,6 +46,8 @@ export const api = {
 }
 
 export type LogLine = { kind: 'say' | 'tool' | 'error' | 'done'; text: string; detail?: string }
+
+export type BrowserInfo = { installed: boolean; version: string | null; path: string | null }
 
 export type AgentInfo = { id: 'claude-code' | 'codex'; label: string; installed: boolean; version: string | null; auth: 'subscription' | 'free-plan' | 'api-key' | 'logged-out' | 'unknown'; plan: string | null; ready: boolean; note: string }
 

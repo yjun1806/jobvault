@@ -1,5 +1,5 @@
 // 서버를 켠다. ./jobvault(scripts/launch.ts)가 부르고, 직접 실행해도 된다: node src/server/main.ts
-import { closeOrphanRuns, stopAllRuns } from './runner.ts'
+import { closeOrphanRuns, stopAllRuns, ensureEgoOnPath } from './runner.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -15,6 +15,7 @@ export function startServer(opts: { root?: string; port?: number; quiet?: boolea
   const root = opts.root ?? dataRoot()
   initVault(root)
   const vault = new Vault(root)
+  ensureEgoOnPath()
   closeOrphanRuns(root)
   vault.load()
   vault.startWatching()

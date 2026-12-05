@@ -4,13 +4,13 @@ import { LockSimple, CheckCircle, WarningCircle } from '@phosphor-icons/react'
 import type { VaultState } from '../lib/types.ts'
 import { api, type AgentInfo } from '../lib/api.ts'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
-import { AgentPicker, RunLog } from '../components/Run.tsx'
+import { AgentPicker, RunLog, BrowserCheck, useBrowser } from '../components/Run.tsx'
 import { useSave, SaveStatus } from '../components/forms.tsx'
 import { SkillGrid, Watchlist, useSkills } from './Sources.tsx'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 
 const STEPS = [
-  ['에이전트', 'Claude Code, Codex 확인'],
+  ['준비', '에이전트와 ego lite'],
   ['이력서', '선택, 없으면 건너뜀'],
   ['나에 대해', '이름과 지금 상황'],
   ['찾는 공고', '직무, 경력, 지역'],
@@ -28,6 +28,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
   const [agent, setAgent] = useState<string>(state.singles.settings?.defaultAgent ?? 'claude-code')
   const [importRun, setImportRun] = useState<string | null>(null)
   const save = useSave()
+  const browser = useBrowser()
 
   const loadAgents = (fresh: boolean) => api.agents(fresh).then((a) => {
     setAgents(a)
@@ -82,8 +83,12 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
         <section style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-xl)', padding: 32, display: 'flex', flexDirection: 'column', gap: 24 }}>
           {step === 0 ? (
             <>
-              <Head title="먼저 이 컴퓨터의 에이전트를 확인합니다" text="공고 조사와 이력서 읽기는 내 컴퓨터의 Claude Code나 Codex CLI가 합니다. API 키가 아니라 구독 계정으로 로그인된 것만 씁니다." />
+              <Head title="먼저 이 컴퓨터를 확인합니다" text="조사와 이력서 읽기는 내 컴퓨터의 Claude Code나 Codex CLI가 하고, 사이트는 ego lite 브라우저로 읽습니다. 에이전트는 API 키가 아니라 구독 계정으로 로그인된 것만 씁니다." />
               <AgentPicker agents={agents} agent={agent} onPick={setAgent} onRecheck={() => void loadAgents(true)} legend="쓸 에이전트" />
+              <div className="app-ready">
+                <span className="app-ready__label">브라우저</span>
+                <BrowserCheck info={browser.info} onRecheck={browser.recheck} />
+              </div>
               <div className="app-toolbar">
                 <SaveStatus state={save.state} />
                 <span style={{ flex: 1 }} />

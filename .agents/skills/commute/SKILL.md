@@ -51,7 +51,7 @@ jobvault:
 
 - 먼저 `.agents/skills.local/commute/scripts/naver-route.ts`가 있는지 본다. 있으면 그것을 쓴다(전에 고친 판).
 - 없으면 원본을 그 자리에 복사해 고친다. 원본(`.agents/skills/`)은 고치지 않고, 고친 판을 커밋하거나 푸시하지 않는다. `.agents/skills.local/`은 git에 올라가지 않는다.
-- 고칠 수 없으면 브라우저 도구로 사람이 하듯 직접 한다: 네이버 지도에서 주소 검색 → 「도착」 → 출발지 검색 → 「출발」 → 대중교통 탭의 「최적」 경로 시간을 읽는다.
+- 고칠 수 없으면 ego lite로 사람이 하듯 직접 한다: 네이버 지도에서 주소 검색 → 「도착」 → 출발지 검색 → 「출발」 → 대중교통 탭의 「최적」 경로 시간을 읽는다.
 - 그래도 안 되면 시간을 지어내지 않는다. `commute`를 비워 두고 실행 기록에 이유를 남긴다(`pnpm jv run step <RUN-id> --skill commute --status failed --note "…"`).
 
 ## 지키는 것

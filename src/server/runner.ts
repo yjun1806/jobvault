@@ -2,7 +2,7 @@
 // 에이전트는 저장소 폴더에서, 사람이 띄운 것과 같은 스킬과 jv 도구로 일한다. 결과는 data 폴더의 파일로 돌아온다.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { homedir } from 'node:os'
 import * as ops from '../core/ops.ts'
 import * as s from '../shared/schema/index.ts'
@@ -104,6 +104,30 @@ export function detectAgents(fresh = false): AgentInfo[] {
   return list
 }
 
+// ego lite: 공고와 회사 조사, 출퇴근 재기에 꼭 필요하다(docs/ego-lite.md)
+export type BrowserInfo = { installed: boolean; version: string | null; path: string | null }
+
+// 설치하면 명령이 ~/.local/bin 에 생기는데, 이 폴더가 PATH에 없는 경우가 많다. 있으면 PATH 앞에 붙여 둔다
+export function ensureEgoOnPath() {
+  const dir = join(homedir(), '.local', 'bin')
+  const bin = join(dir, process.platform === 'win32' ? 'ego-browser.exe' : 'ego-browser')
+  const parts = (process.env.PATH ?? '').split(delimiter)
+  if (existsSync(bin) && !parts.includes(dir)) process.env.PATH = [dir, ...parts].join(delimiter)
+}
+
+let browserCache: { at: number; info: BrowserInfo } | null = null
+export function detectBrowser(fresh = false): BrowserInfo {
+  if (!fresh && browserCache && Date.now() - browserCache.at < 60_000) return browserCache.info
+  ensureEgoOnPath()
+  const r = spawnSync('ego-browser', ['--version'], { encoding: 'utf8', timeout: 10_000, shell: process.platform === 'win32' })
+  const out = `${r.stdout ?? ''}`.trim().split('\n')[0] ?? ''
+  const info: BrowserInfo = r.status === 0
+    ? { installed: true, version: /\d+(\.\d+)+/.exec(out)?.[0] ?? out, path: null }
+    : { installed: false, version: null, path: null }
+  browserCache = { at: Date.now(), info }
+  return info
+}
+
 export type Task = 'find-jobs' | 'research-company' | 'import-resume' | 'commute'
 
 const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
@@ -182,6 +206,12 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
   const chosen = opts.skills ?? (kind ? enabledSkills(opts.root, opts.repoRoot, kind).map((x) => x.name) : [])
   const skills = chosen.filter((x) => !(opts.skipLogin ?? []).includes(x))
   if (kind && skills.length === 0) throw new RunError('no-skills', '켜 둔 조사 스킬이 없습니다. 조사 소스에서 먼저 켜 주세요.')
+
+  const byName = new Map(listSkills(opts.repoRoot).map((x) => [x.name, x]))
+  const needsBrowser = opts.task === 'commute' || opts.task === 'find-jobs' || skills.some((n) => byName.get(n)?.needs.includes('browser'))
+  if (needsBrowser && !detectBrowser(true).installed) {
+    throw new RunError('browser-missing', 'ego lite를 찾지 못했습니다. 공고와 회사 조사, 출퇴근 재기에는 ego lite가 있어야 합니다. 설치 방법은 docs/ego-lite.md에 있습니다.')
+  }
 
   const { id } = ops.startRun(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills }, 'system')
   const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null, opts.root)
