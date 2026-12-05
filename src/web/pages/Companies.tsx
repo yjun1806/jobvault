@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { Buildings, MagnifyingGlass, Question, X, ArrowsClockwise } from '@phosphor-icons/react'
 import type { Company, VaultState } from '../lib/types.ts'
 import { Badge, Empty, Fit, Meta, Chips } from '../components/ui.tsx'
-import { Drawer, DSection, PeekLink } from '../components/Drawer.tsx'
+import { Drawer, DSection, PeekLink, DecisionStrip } from '../components/Drawer.tsx'
 import { JobFlags } from '../components/JobFlags.tsx'
 import { href } from '../lib/router.ts'
 import { monthDay, relativeIso } from '../lib/format.ts'
@@ -11,6 +11,7 @@ import { verdictLabel, verdictTone } from '../lib/labels.ts'
 import { useRunAgent } from '../components/Run.tsx'
 import { useSkills } from './Sources.tsx'
 import { Commute } from '../components/CommuteLazy.tsx'
+import { stationAccess } from '../lib/access.ts'
 
 type Sort = 'jobs' | 'name' | 'commute'
 
@@ -88,7 +89,7 @@ function VerdictBadge({ v }: { v: Company['verdicts']['growth']['value'] }) {
 
 const RESEARCH_STATUS = { ok: ['success', '조사함'], 'not-found': ['neutral', '찾지 못함'], 'login-required': ['warning', '로그인 필요'], failed: ['danger', '실패'] } as const
 
-// 회사 상세: 왼쪽은 판단과 평, 이 회사 공고. 오른쪽은 기본 정보와 조사 기록
+// 회사 상세. 맨 위는 판단 띠(성장성, 평판, 복지, 출퇴근), 그 아래로 출퇴근 경로, 이 회사 공고, 일하는 사람들의 평, 기본 정보 차례
 export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state: VaultState; onClose: () => void; level?: number }) {
   const run = useRunAgent()
   const skills = useSkills()
@@ -96,84 +97,85 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
   const v = c.verdicts
   const research = Object.entries(c.research)
   const skillLabel = (name: string) => skills?.find((s) => s.name === name)?.label ?? name.replace(/^company-/, '')
+  const limit = state.singles.preferences?.commute.maxMinutes ?? null
+  const tone = (x: Company['verdicts']['growth']['value']) => (x === 'good' ? 'good' : x === 'weak' ? 'bad' : 'none') as 'good' | 'bad' | 'none'
+  const cell = (k: string, x: Company['verdicts']['growth']) => ({ k, v: x.value === 'unknown' ? '—' : verdictLabel[x.value], tone: tone(x.value), sub: x.why || (c.researchedAt ? '근거 없음' : '아직 조사 전') })
+  const facts = ([
+    ['설립', c.founded ? `${c.founded}년` : null],
+    ['직원', c.size.employees !== null ? `${c.size.employees}명` : null],
+    ['투자', c.funding],
+    ['주소', c.address.text],
+    ['다른 이름', c.aliases.length ? c.aliases.join(', ') : null],
+  ] as const).filter(([, x]) => x)
   return (
     <Drawer onClose={onClose} level={level} labelledBy={`company-title-${c.id}`} focusKey={c.id}>
       <header className="app-dhead">
         <div className="app-dhead__line">
           {c.industry.map((x) => <span className="ui-tag" key={x}>{x}</span>)}
-          {c.funding ? <span className="ui-tag">{c.funding}</span> : null}
           <span style={{ flex: 1 }} />
           <button type="button" className="ui-drawer__close" aria-label="상세 닫기" onClick={onClose}><X size={20} /></button>
         </div>
         <h3 className="app-dhead__title" id={`company-title-${c.id}`}>{c.name}</h3>
         {c.summary ? <p className="app-dhead__sub">{c.summary}</p> : null}
+        <div className="app-dhead__actions">
+          <span className="app-saved">{c.researchedAt ? `${relativeIso(c.researchedAt)} 조사` : '아직 조사 전'}</span>
+          <span style={{ flex: 1 }} />
+          {c.homepage ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={c.homepage} target="_blank" rel="noreferrer noopener">홈페이지</a> : null}
+          {jobs.length > 0 ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => run({ task: 'update-jobs', ids: jobs.map((j) => j.id) })}><ArrowsClockwise size={16} aria-hidden />이 회사 공고 업데이트</button> : null}
+        </div>
       </header>
       <div className="ui-drawer__body app-dbody">
-        <div className="app-dmain">
-          <div className="app-verdicts app-verdicts--3" aria-label="한눈에 보는 판단">
-            <Verdict k="성장성" v={v.growth} />
-            <Verdict k="평판" v={v.reputation} />
-            <Verdict k="복지" v={v.benefits} />
+        <DecisionStrip label="회사 판단" cells={[
+          cell('성장성', v.growth), cell('평판', v.reputation), cell('복지', v.benefits),
+          c.commute ? { k: '출퇴근', v: c.commute.minutes, unit: '분', tone: limit !== null && c.commute.minutes > limit ? 'warn' : 'none', sub: stationAccess(c) ?? c.commute.route } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
+        ]} />
+
+        <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
+
+        <DSection title={`이 회사 공고 ${jobs.length}건`}>
+          {jobs.length === 0 ? <p className="app-muted">지금 보고 있는 공고가 없습니다.</p> : (
+            <ul className="app-djobs">
+              {jobs.map((j) => (
+                <li key={j.id}>
+                  <PeekLink className="app-djobs__row" item={{ kind: 'job', id: j.id }} href={href('jobs', j.id)}>
+                    <span className="app-djobs__title">{j.title} <JobFlags job={j} /></span>
+                    <span className="app-djobs__due">{j.deadline.date ? `${monthDay(j.deadline.date)} 마감` : j.deadline.rolling ? '상시' : ''}</span>
+                    <Fit score={j.fit?.score} />
+                  </PeekLink>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DSection>
+
+        {c.pros.length + c.cons.length > 0 ? (
+          <div className="app-pair">
+            <DSection title="자주 나오는 장점">{c.pros.length ? <ul className="app-dlist">{c.pros.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="app-muted">없습니다.</p>}</DSection>
+            <DSection title="자주 나오는 단점">{c.cons.length ? <ul className="app-dlist">{c.cons.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="app-muted">없습니다.</p>}</DSection>
           </div>
-          <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
-          {c.pros.length > 0 ? <DSection title="자주 나오는 장점"><ul className="app-dlist">{c.pros.map((x) => <li key={x}>{x}</li>)}</ul></DSection> : null}
-          {c.cons.length > 0 ? <DSection title="자주 나오는 단점"><ul className="app-dlist">{c.cons.map((x) => <li key={x}>{x}</li>)}</ul></DSection> : null}
-          {c.askInInterview.length > 0 ? (
-            <DSection title="면접에서 확인할 것">
-              <ul className="app-reasons">{c.askInInterview.map((x) => <li key={x}><Question size={16} className="ui-icon" aria-hidden />{x}</li>)}</ul>
-            </DSection>
-          ) : null}
-          <DSection title={`이 회사 공고 ${jobs.length}건`}>
-            {jobs.length === 0 ? <p className="app-muted">지금 보고 있는 공고가 없습니다.</p> : (
-              <ul className="app-djobs">
-                {jobs.map((j) => (
-                  <li key={j.id}>
-                    <PeekLink className="app-djobs__row" item={{ kind: 'job', id: j.id }} href={href('jobs', j.id)}>
-                      <span className="app-djobs__title">{j.title} <JobFlags job={j} /></span>
-                      <span className="app-djobs__due">{j.deadline.date ? `${monthDay(j.deadline.date)} 마감` : j.deadline.rolling ? '상시' : ''}</span>
-                      <Fit score={j.fit?.score} />
-                    </PeekLink>
-                  </li>
-                ))}
-              </ul>
-            )}
+        ) : null}
+        {c.askInInterview.length > 0 ? (
+          <DSection title="면접에서 확인할 것">
+            <ul className="app-reasons">{c.askInInterview.map((x) => <li key={x}><Question size={16} className="ui-icon" aria-hidden />{x}</li>)}</ul>
           </DSection>
-        </div>
-        <aside className="app-drail" aria-label="기본 정보와 조사 기록">
-          {jobs.length > 0 ? (
-            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'update-jobs', ids: jobs.map((j) => j.id) })}><ArrowsClockwise size={16} aria-hidden />이 회사 공고 업데이트</button>
-          ) : null}
+        ) : null}
+
+        <div className="app-pair app-pair--meta">
           <DSection title="기본 정보">
-            <Meta items={[
-              ['설립', c.founded ? `${c.founded}년` : null],
-              ['직원', c.size.employees !== null ? `${c.size.employees}명` : null],
-              ['주소', c.address.text],
-              ['다른 이름', c.aliases.length ? <Chips items={c.aliases} /> : null],
-              ['홈페이지', c.homepage ? <a href={c.homepage} target="_blank" rel="noreferrer noopener">{new URL(c.homepage).host}</a> : null],
-            ]} />
+            {facts.length ? <dl className="app-kvlist">{facts.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl> : <p className="app-muted">아직 모릅니다.</p>}
           </DSection>
           <DSection title="조사 기록">
             {research.length === 0 ? <p className="app-muted">아직 조사하지 않았습니다.</p> : (
               <ul className="app-dresearch">
                 {research.map(([name, r]) => {
-                  const [tone, text] = RESEARCH_STATUS[r.status]
-                  return (
-                    <li key={name}>
-                      <span className="app-dresearch__name">{skillLabel(name)}</span>
-                      <Badge tone={tone}>{text}</Badge>
-                      <span className="app-dresearch__at">{relativeIso(r.at)}</span>
-                    </li>
-                  )
+                  const [t, text] = RESEARCH_STATUS[r.status]
+                  return <li key={name}><span className="app-dresearch__name">{skillLabel(name)}</span><Badge tone={t}>{text}</Badge><span className="app-dresearch__at">{relativeIso(r.at)}</span></li>
                 })}
               </ul>
             )}
+            {c.sources.length > 0 ? <ul className="app-sources">{c.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> <span>{monthDay(s.accessedAt)}</span></li>)}</ul> : null}
           </DSection>
-          {c.sources.length > 0 ? (
-            <DSection title="출처">
-              <ul className="app-sources">{c.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> <span>{monthDay(s.accessedAt)}</span></li>)}</ul>
-            </DSection>
-          ) : null}
-        </aside>
+        </div>
       </div>
     </Drawer>
   )

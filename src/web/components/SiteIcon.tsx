@@ -1,6 +1,6 @@
 // 조사 사이트 아이콘. 서버가 처음 한 번 사이트에서 받아 둔 파비콘을 보이고, 없으면 첫 글자를 보인다
 import { useEffect, useState } from 'react'
-import { GlobeSimple } from '@phosphor-icons/react'
+import { GlobeSimple, ArrowSquareOut } from '@phosphor-icons/react'
 import { api, type SkillInfo } from '../lib/api.ts'
 
 let skillsOnce: Promise<SkillInfo[]> | null = null
@@ -29,14 +29,18 @@ export function SiteLogo({ skill, label }: { skill: Pick<SkillInfo, 'name' | 'ic
 }
 
 // 공고의 출처 표시(원티드, 사람인 …). 출처 이름이 스킬 이름표와 같으면 아이콘을 붙인다
-export function SourceTag({ site }: { site: string }) {
+// href를 주면 원문으로 가는 링크가 된다(새 탭)
+export function SourceTag({ site, href }: { site: string; href?: string }) {
   const skill = useSkillList().find((s) => s.label === site) ?? null
   const [broken, setBroken] = useState(false)
-  return (
-    <span className="ui-tag app-srctag">
+  const inner = (
+    <>
       {skill && !skill.icon ? <GlobeSimple size={14} aria-hidden /> : null}
       {skill?.icon && !broken ? <img src={`/api/skills/${skill.name}/icon`} alt="" width={14} height={14} onError={() => setBroken(true)} /> : null}
       {site}
-    </span>
+    </>
   )
+  return href
+    ? <a className="ui-tag app-srctag app-srctag--link" href={href} target="_blank" rel="noreferrer noopener" title={`${site}에서 원문 보기`}>{inner}<ArrowSquareOut size={12} aria-hidden /></a>
+    : <span className="ui-tag app-srctag">{inner}</span>
 }

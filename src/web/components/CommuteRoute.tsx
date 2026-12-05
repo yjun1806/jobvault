@@ -34,8 +34,7 @@ export default function CommuteRoute({ commute, home, to, compact }: { commute: 
   return (
     <div className={`app-commute${compact ? ' app-commute--compact' : ''}`}>
       <div className="app-commute__head">
-        <span className="app-commute__min">{commute.minutes}<small>분</small></span>
-        <span className="app-commute__basis">{commute.from}에서 {commute.mode === 'car' ? '자동차' : '대중교통'}, {commute.basis || '잰 때 기준'}</span>
+        <span className="app-commute__basis">{commute.from}에서 {commute.mode === 'car' ? '자동차' : '대중교통'}으로 {commute.minutes}분, {commute.basis || '잰 때 기준'}</span>
         {commute.url ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={commute.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />네이버 지도에서 길찾기</a> : null}
       </div>
       {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{commute.route}</p>}

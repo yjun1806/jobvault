@@ -86,3 +86,19 @@ export function PeekLink({ item, href, className, children }: { item: PeekItem; 
     }}>{children}</a>
   )
 }
+
+// 판단 띠: 이 공고(회사)에 대해 먼저 알아야 할 숫자 넷. 서랍에서 가장 크게 보이는 줄이다
+export type StripCell = { k: string; v: ReactNode; unit?: string; sub?: ReactNode; tone?: 'good' | 'warn' | 'bad' | 'none' }
+export function DecisionStrip({ cells, label }: { cells: StripCell[]; label: string }) {
+  return (
+    <dl className="app-strip" aria-label={label}>
+      {cells.map((c) => (
+        <div className="app-strip__cell" key={c.k} data-tone={c.tone ?? undefined}>
+          <dt>{c.k}</dt>
+          <dd className="app-strip__v">{c.v}{c.unit ? <small>{c.unit}</small> : null}</dd>
+          {c.sub ? <dd className="app-strip__sub">{c.sub}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  )
+}
