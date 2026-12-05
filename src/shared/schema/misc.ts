@@ -60,3 +60,4 @@ export const vaultMarker = z.strictObject({
 })
 
 export type Run = z.infer<typeof run>
+export type Sources = z.infer<typeof sources>

@@ -21,6 +21,10 @@ import { Today } from './pages/Today.tsx'
 import { Jobs } from './pages/Jobs.tsx'
 import { Applications } from './pages/Applications.tsx'
 import { Companies } from './pages/Companies.tsx'
+import { ApplicationDetail } from './pages/ApplicationDetail.tsx'
+import { Profile } from './pages/Profile.tsx'
+import { Sources } from './pages/Sources.tsx'
+import { Onboarding } from './pages/Onboarding.tsx'
 
 const TITLES: Record<string, string> = {
   today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '내 프로필',
@@ -30,6 +34,7 @@ function App() {
   const store = useVault()
   const route = useRoute()
   const [, tick] = useState(0)
+  const [inSetup, setInSetup] = useState(false)
   // 「방금」 강조가 시간이 지나면 풀리도록 가끔 다시 그린다
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 5000)
@@ -51,9 +56,19 @@ function App() {
   else if (!store.state) body = <div className="ui-skeleton" style={{ height: 240 }} aria-busy="true" />
   else if (page === 'today') body = <Today state={store.state} changes={store.changes} />
   else if (page === 'jobs') body = <Jobs state={store.state} selectedId={route.id} fresh={fresh} />
+  else if (page === 'applications' && route.id) body = <ApplicationDetail state={store.state} id={route.id} />
   else if (page === 'applications') body = <Applications state={store.state} fresh={fresh} />
   else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
+  else if (page === 'profile') body = <Profile state={store.state} />
+  else if (page === 'sources') body = <Sources state={store.state} />
   else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
+
+  // 처음이면(나와 찾는 조건이 없으면) 처음 설정부터. 한번 시작하면 「시작하기」를 누를 때까지 유지한다
+  const needsSetup = Boolean(store.state && (!store.state.singles.me || !store.state.singles.preferences))
+  if (needsSetup && !inSetup) setInSetup(true)
+  if (store.state && (inSetup || route.page === 'setup')) {
+    return <Onboarding state={store.state} onDone={() => { setInSetup(false); window.location.hash = '#/sources' }} />
+  }
 
   return <Shell page={page} title={TITLES[page]} state={store.state} live={store.live}>{body}</Shell>
 }

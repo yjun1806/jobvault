@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { api } from '../lib/api.ts'
+import { useSave, SaveStatus } from '../components/forms.tsx'
 import { Kanban, ListBullets, FileText } from '@phosphor-icons/react'
 import type { Application, VaultState } from '../lib/types.ts'
 import { Badge, Empty } from '../components/ui.tsx'
@@ -8,6 +10,19 @@ import { outcomeLabel, outcomeTone, stageLabel, stageTone, type Tone } from '../
 
 export function Applications({ state, fresh }: { state: VaultState; fresh: (key: string) => boolean }) {
   const [view, setView] = useState<'board' | 'table'>('board')
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const save = useSave()
+  const move = (id: string, to: Application['stage']) => {
+    const a = state.applications[id]
+    if (!a || a.stage === to) return
+    // 끝남으로 옮길 때는 결과를 적어야 하므로 상세 화면으로 보낸다
+    if (to === 'closed') {
+      window.location.hash = href('applications', id)
+      return
+    }
+    void save.run(() => api.patchApplication(id, { stage: to, appliedAt: a.appliedAt ?? (to === 'preparing' ? null : todayIso()), result: null }), `${stageLabel[to]}(으)로 옮겼습니다`)
+  }
   const apps = Object.values(state.applications)
   const coName = (id: string) => state.companies[id]?.name ?? id
   const resumeLabel = (a: Application) => {
@@ -34,7 +49,7 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
       <div className="app-head">
         <div className="app-head__text">
           <h2 className="ui-heading ui-heading--1">지원 {apps.length}건</h2>
-          <p>진행 중 {apps.filter((a) => a.stage !== 'closed').length}건, 끝남 {apps.filter((a) => a.stage === 'closed').length}건</p>
+          <p>카드를 다른 단계로 끌어 놓으면 바로 저장됩니다. 진행 중 {apps.filter((a) => a.stage !== 'closed').length}건, 끝남 {apps.filter((a) => a.stage === 'closed').length}건</p>
         </div>
         <div className="ui-segmented" role="radiogroup" aria-label="보기 방식">
           <label className="ui-segmented__item"><input className="ui-segmented__input" type="radio" name="a-view" checked={view === 'board'} onChange={() => setView('board')} /><Kanban size={16} aria-hidden /><span>보드</span></label>
@@ -58,6 +73,7 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
         </div>
       ) : null}
 
+      <SaveStatus state={save.state} />
       {view === 'board' ? (
         <div className="app-board" role="list" aria-label="지원 단계">
           {(Object.keys(stageLabel) as (keyof typeof stageLabel)[]).map((st) => {
@@ -65,11 +81,15 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
             return (
               <section className="app-lane" role="listitem" key={st} aria-label={stageLabel[st]}>
                 <div className="app-lane__head"><span>{stageLabel[st]}</span><span className="app-lane__count">{lane.length}</span></div>
-                <div className="app-lane__drop">
+                <div className={`app-lane__drop${over === st && dragging ? ' app-lane__drop--hint' : ''}`}
+                  onDragOver={(e) => { e.preventDefault(); setOver(st) }}
+                  onDragLeave={() => setOver((o) => (o === st ? null : o))}
+                  onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); setOver(null); setDragging(null); if (id) move(id, st) }}>
                   {lane.map((a) => {
                     const t = tag(a)
                     return (
-                      <a className={`app-card${fresh(`applications/${a.id}`) ? ' app-card--lifted' : ''}`} key={a.id} href={a.jobId ? href('jobs', a.jobId) : href('companies', a.companyId)}>
+                      <a className={`app-card${fresh(`applications/${a.id}`) || dragging === a.id ? ' app-card--lifted' : ''}`} key={a.id} href={href('applications', a.id)}
+                        draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', a.id); setDragging(a.id) }} onDragEnd={() => { setDragging(null); setOver(null) }}>
                         <span className="app-card__co">{coName(a.companyId)}</span>
                         <span className="app-card__title">{a.title}</span>
                         {a.next ? <span className="app-card__next">{a.next.due ? `${monthDay(a.next.due)} ` : ''}{a.next.what}</span> : null}
@@ -95,7 +115,7 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
                 const t = tag(a)
                 return (
                   <tr key={a.id}>
-                    <td><span className="ui-table__primary">{coName(a.companyId)}</span><span className="ui-table__sub">{a.title}</span></td>
+                    <td><a className="app-link" href={href('applications', a.id)}><span className="ui-table__primary">{coName(a.companyId)}</span><span className="ui-table__sub">{a.title}</span></a></td>
                     <td><Badge tone={t.tone}>{t.text}</Badge></td>
                     <td>{resumeLabel(a) ?? <span className="app-muted">—</span>}</td>
                     <td>{monthDay(a.appliedAt)}</td>

@@ -1,6 +1,6 @@
 // data/를 읽어 메모리에 들고 있다가, 파일이 바뀌면 그 파일만 다시 읽어 알린다.
 // 규격에 안 맞는 파일은 화면에 올리지 않고 마지막으로 맞았던 내용을 유지한다.
-import { existsSync, readFileSync, watch, type FSWatcher } from 'node:fs'
+import { existsSync, readFileSync, watch, mkdirSync, writeFileSync, readdirSync, rmSync, type FSWatcher } from 'node:fs'
 import { join, sep } from 'node:path'
 import type { z } from 'zod'
 import { collections, singles, resumeFile } from '../shared/layout.ts'
@@ -101,8 +101,23 @@ export class Vault {
     }
     const r = loc.schema.safeParse(data)
     if (!r.success) return { changed: false }
+    const prev = bucket.get(loc.id)
+    if (prev !== undefined && JSON.stringify(prev) !== JSON.stringify(r.data)) this.keepHistory(rel, prev)
     bucket.set(loc.id, r.data)
     return { changed: true, key: loc, doc: r.data }
+  }
+
+  // 바뀌기 전 판을 .history/<경로>/<시각>.json 으로 남긴다(파일마다 최근 20개)
+  private keepHistory(rel: string, prev: unknown) {
+    try {
+      const dir = join(this.root, '.history', rel)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`), JSON.stringify(prev, null, 2) + '\n')
+      const old = readdirSync(dir).sort()
+      for (const f of old.slice(0, Math.max(0, old.length - 20))) rmSync(join(dir, f), { force: true })
+    } catch {
+      // 이전 판을 남기지 못해도 화면 갱신은 계속한다
+    }
   }
 
   startWatching(): void {

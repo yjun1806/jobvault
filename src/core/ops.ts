@@ -1,5 +1,5 @@
 // jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
@@ -363,4 +363,136 @@ export function initVault(root: string): { created: boolean } {
   if (existsSync(marker)) return { created: false }
   writeJsonAtomic(marker, { schemaVersion: s.SCHEMA_VERSION })
   return { created: true }
+}
+
+// ---------------------------------------------------------------- 한 파일짜리(프로필, 설정 등)
+
+const SINGLE_SCHEMAS = {
+  me: { path: 'profile/me.json', schema: s.me },
+  career: { path: 'profile/career.json', schema: s.career },
+  preferences: { path: 'profile/preferences.json', schema: s.preferences },
+  settings: { path: 'settings.json', schema: s.settings },
+  sources: { path: 'sources.json', schema: s.sources },
+  watchlist: { path: 'watchlist.json', schema: s.watchlist },
+} as const
+export type SingleName = keyof typeof SINGLE_SCHEMAS
+export const singleNames = Object.keys(SINGLE_SCHEMAS) as SingleName[]
+
+// 메타(만든 때, 고친 때, 누가)는 여기서 붙인다. value에는 내용만 준다
+export function setSingle(root: string, name: SingleName, value: unknown, by: string): void {
+  const def = SINGLE_SCHEMAS[name]
+  const body = validate(patchSchema, value, name)
+  withLock(root, () => {
+    const path = abs(root, def.path)
+    const prev = existsSync(path) ? (readJson(path) as { createdAt?: string }) : null
+    const { schemaVersion: _v, createdAt: _c, updatedAt: _u, updatedBy: _b, ...content } = body
+    const next = { ...stamp(by), ...(prev?.createdAt ? { createdAt: prev.createdAt } : {}), ...content }
+    writeJsonAtomic(path, validate(def.schema as z.ZodType, next, name))
+  })
+}
+
+export function setSourceEnabled(root: string, skill: string, enabled: boolean, by: string): void {
+  validate(s.skillName, skill, '스킬 이름')
+  withLock(root, () => {
+    const path = abs(root, 'sources.json')
+    const cur = existsSync(path) ? validate(s.sources, readJson(path), 'sources.json') : { ...stamp(by), skills: {} as s.Sources['skills'] }
+    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null } }
+    const next = touch({ ...cur, skills: { ...cur.skills, [skill]: { ...prev, enabled } } }, by)
+    writeJsonAtomic(path, validate(s.sources, next, '조사 소스'))
+  })
+}
+
+export function setLoginStatus(root: string, skill: string, status: 'ok' | 'login_required' | 'unknown', by: string): void {
+  withLock(root, () => {
+    const path = abs(root, 'sources.json')
+    const cur = existsSync(path) ? validate(s.sources, readJson(path), 'sources.json') : { ...stamp(by), skills: {} as s.Sources['skills'] }
+    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null } }
+    const next = touch({ ...cur, skills: { ...cur.skills, [skill]: { ...prev, login: { status, checkedAt: nowIso() } } } }, by)
+    writeJsonAtomic(path, validate(s.sources, next, '조사 소스'))
+  })
+}
+
+export function removeWatch(root: string, name: string, by: string): void {
+  withLock(root, () => {
+    const path = abs(root, 'watchlist.json')
+    if (!existsSync(path)) return
+    const cur = validate(s.watchlist, readJson(path), 'watchlist.json')
+    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies: cur.companies.filter((c) => c.name !== name) }, by), '지켜볼 회사'))
+  })
+}
+
+// ---------------------------------------------------------------- 중복 후보
+
+export function dismissDuplicate(root: string, a: string, b: string, by: string): void {
+  withLock(root, () => {
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      const path = abs(root, `jobs/${validate(s.jobId, x, '공고 id')}.json`)
+      if (!existsSync(path)) continue
+      const job = validate(s.job, readJson(path), x)
+      if (!job.possibleDuplicateOf.includes(y)) continue
+      writeJsonAtomic(path, validate(s.job, touch({ ...job, possibleDuplicateOf: job.possibleDuplicateOf.filter((d) => d !== y) }, by), '공고'))
+    }
+  })
+}
+
+// ---------------------------------------------------------------- 이력서와 낸 서류
+
+const safeFileName = (name: string) => {
+  const base = name.split(/[\\/]/).pop() ?? 'file'
+  const cleaned = base.replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim()
+  return cleaned.length > 0 && cleaned !== 'resume.json' ? cleaned : 'file'
+}
+
+export function addResume(root: string, input: { label: string; date: string; isSource: boolean; note: string }, file: { name: string; bytes: Uint8Array } | null, by: string): { id: string } {
+  return withLock(root, () => {
+    const id = `CV-${pad4(nextNumber(root, 'resumes', /^CV-(\d{4,})$/))}`
+    const dir = abs(root, `resumes/${id}`)
+    mkdirSync(dir, { recursive: true })
+    let fileName: string | null = null
+    if (file) {
+      fileName = safeFileName(file.name)
+      writeFileSync(join(dir, fileName), file.bytes)
+    }
+    const doc = { ...stamp(by), id, ...input, file: fileName }
+    writeJsonAtomic(join(dir, 'resume.json'), validate(s.resume, doc, '이력서'))
+    return { id }
+  })
+}
+
+// 지원 기록에 이력서 판을 붙인다. 파일이 있으면 지원 폴더로 사본을 만든다(나중에 이력서를 고쳐도 그때 낸 것이 남는다)
+export function attachResume(root: string, appId: string, resumeId: string, submittedAt: string, by: string): void {
+  withLock(root, () => {
+    const appPath = abs(root, `applications/${validate(s.applicationId, appId, '지원 id')}.json`)
+    const resPath = abs(root, `resumes/${validate(s.resumeId, resumeId, '이력서 id')}/resume.json`)
+    if (!existsSync(appPath) || !existsSync(resPath)) throw new ValidationError('이력서 붙이기', [{ path: '', message: '지원 기록이나 이력서가 없습니다' }])
+    const app = validate(s.application, readJson(appPath), appId)
+    const cv = validate(s.resume, readJson(resPath), resumeId)
+    let copied: string | null = null
+    if (cv.file) {
+      const dir = abs(root, `applications/${appId}`)
+      mkdirSync(dir, { recursive: true })
+      copied = safeFileName(`${resumeId}-${cv.file}`)
+      copyFileSync(join(abs(root, `resumes/${resumeId}`), cv.file), join(dir, copied))
+    }
+    const doc = { kind: 'resume' as const, label: cv.label, resumeId, file: copied, submittedAt }
+    const documents = [...app.documents.filter((d) => !(d.kind === 'resume' && d.resumeId === resumeId)), doc]
+    writeJsonAtomic(appPath, validate(s.application, touch({ ...app, documents }, by), '지원'))
+  })
+}
+
+export function addAppDocument(root: string, appId: string, input: { kind: 'portfolio' | 'cover-letter' | 'answer' | 'other' | 'resume'; label: string; submittedAt: string }, file: { name: string; bytes: Uint8Array } | null, by: string): void {
+  withLock(root, () => {
+    const appPath = abs(root, `applications/${validate(s.applicationId, appId, '지원 id')}.json`)
+    if (!existsSync(appPath)) throw new ValidationError('서류 붙이기', [{ path: '', message: `지원 ${appId}가 없습니다` }])
+    const app = validate(s.application, readJson(appPath), appId)
+    let fileName: string | null = null
+    if (file) {
+      const dir = abs(root, `applications/${appId}`)
+      mkdirSync(dir, { recursive: true })
+      fileName = safeFileName(file.name)
+      writeFileSync(join(dir, fileName), file.bytes)
+    }
+    const documents = [...app.documents, { ...input, resumeId: null, file: fileName }]
+    writeJsonAtomic(appPath, validate(s.application, touch({ ...app, documents }, by), '지원'))
+  })
 }

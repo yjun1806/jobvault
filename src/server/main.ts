@@ -17,7 +17,7 @@ export function startServer(opts: { root?: string; port?: number; quiet?: boolea
   vault.load()
   vault.startWatching()
   const version = (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { version: string }).version
-  const app = createApp(vault, { webDir: join(process.cwd(), 'dist', 'web'), version })
+  const app = createApp(vault, { webDir: join(process.cwd(), 'dist', 'web'), version, repoRoot: process.cwd() })
   const port = opts.port ?? PORT
   const server = serve({ fetch: app.fetch, hostname: HOST, port })
   if (!opts.quiet) console.log(`jobvault: http://${HOST}:${port}  (데이터: ${root})`)

@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
-import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass } from '@phosphor-icons/react'
+import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt } from '@phosphor-icons/react'
+import { api } from '../lib/api.ts'
+import { useSave, useDebounced, SaveStatus, Segmented } from '../components/forms.tsx'
+import { todayIso } from '../lib/format.ts'
 import type { Job, VaultState } from '../lib/types.ts'
 import { Badge, Fit, Meta, Chips, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
@@ -73,17 +76,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
             ))}
           </div>
 
-          {duplicates.length > 0 ? (
-            <div className="ui-alert ui-alert--warning" role="status">
-              <Copy size={20} aria-hidden />
-              <div className="ui-alert__body">
-                <div className="ui-alert__title">같은 공고일 수 있는 것이 {duplicates.length}건 있습니다</div>
-                <div className="ui-alert__text">
-                  {duplicates.slice(0, 3).map((d) => `${coName(d.companyId)} 「${d.title}」와 ${d.possibleDuplicateOf.map((x) => `「${state.jobs[x]?.title ?? x}」`).join(', ')}`).join(' / ')}
-                </div>
-              </div>
-            </div>
-          ) : null}
+          {duplicates.length > 0 ? <DuplicateAlert pairs={duplicates.flatMap((d) => d.possibleDuplicateOf.filter((x) => state.jobs[x]).map((x) => [d, state.jobs[x]!] as const))} coName={coName} /> : null}
 
           <div className="app-tablebox">
             <table className="ui-table">
@@ -127,7 +120,6 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {job.sources.map((s) => <span className="ui-tag" key={s.url}>{s.site}</span>)}
           {soon !== null && soon >= 0 && soon <= 7 ? <Badge tone="warning">마감 {soon}일 남음</Badge> : null}
-          <Badge>{triageLabel[job.triage]}</Badge>
           <span style={{ flex: 1 }} />
           <a className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" href={href('jobs')} aria-label="상세 닫기"><X size={16} /></a>
         </div>
@@ -137,6 +129,7 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
           {job.location.text ? `, ${job.location.text}` : ''}
           {company?.commute ? `, 출퇴근 ${company.commute.minutes}분` : ''}
         </div>
+        <TriageControl job={job} />
       </div>
       <div className="app-panel__body">
         {job.fit ? (
@@ -170,11 +163,78 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
         {job.preferred.length > 0 ? (
           <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>우대 사항</h4><ul className="app-exp__list">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul></section>
         ) : null}
-        {job.note ? <section><h4 className="ui-heading ui-heading--3" style={{ margin: '0 0 8px' }}>내 메모</h4><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{job.note}</p></section> : null}
+        <NoteEditor key={job.id} job={job} />
       </div>
       <div className="app-panel__foot">
         {job.sources.map((s) => <a key={s.url} className="ui-btn ui-btn--secondary" href={s.url} target="_blank" rel="noreferrer noopener">{s.site} 원문 ↗</a>)}
+        <span style={{ flex: 1 }} />
+        <ApplyButton job={job} state={state} />
       </div>
     </section>
+  )
+}
+
+function TriageControl({ job }: { job: Job }) {
+  const save = useSave()
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
+      <Segmented label="이 공고를 어떻게 할까요" value={job.triage === 'new' ? ('' as Job['triage']) : job.triage}
+        options={[['interested', '관심', <BookmarkSimple size={16} aria-hidden />], ['later', '보류', <Clock size={16} aria-hidden />], ['skipped', '제외', <Prohibit size={16} aria-hidden />]]}
+        onChange={(v) => void save.run(() => api.patchJob(job.id, { triage: v }), `${triageLabel[v]}로 저장했습니다`)} />
+      <SaveStatus state={save.state} />
+    </div>
+  )
+}
+
+function NoteEditor({ job }: { job: Job }) {
+  const [text, setText] = useState(job.note)
+  const save = useSave()
+  const push = useDebounced((v) => void save.run(() => api.patchJob(job.id, { note: v }), `jobs/${job.id}.json에 저장했습니다`))
+  return (
+    <div className="ui-field">
+      <label className="ui-field__label" htmlFor={`note-${job.id}`}>내 메모</label>
+      <textarea className="ui-input app-note" id={`note-${job.id}`} value={text} placeholder="지원 전에 할 일, 궁금한 점" onChange={(e) => { setText(e.target.value); push(e.target.value) }} />
+      <div className="ui-field__help"><SaveStatus state={save.state} /></div>
+    </div>
+  )
+}
+
+function ApplyButton({ job, state }: { job: Job; state: VaultState }) {
+  const save = useSave()
+  const existing = Object.values(state.applications).find((a) => a.jobId === job.id)
+  if (existing) return <a className="ui-btn ui-btn--secondary" href={href('applications', existing.id)}>지원 기록 보기</a>
+  return (
+    <>
+      <SaveStatus state={save.state} />
+      <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save.run(async () => {
+        const r = await api.addApplication({ companyId: job.companyId, title: job.title, jobId: job.id })
+        window.location.hash = href('applications', r.id)
+      }, '지원 기록을 만들었습니다')}><PaperPlaneTilt size={18} aria-hidden />지원 기록 만들기</button>
+    </>
+  )
+}
+
+function DuplicateAlert({ pairs, coName }: { pairs: (readonly [Job, Job])[]; coName: (id: string) => string }) {
+  const save = useSave()
+  return (
+    <div className="ui-alert ui-alert--warning" role="status">
+      <Copy size={20} aria-hidden />
+      <div className="ui-alert__body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="ui-alert__title">같은 공고일까요?</div>
+        {pairs.slice(0, 3).map(([a, b]) => {
+          const src = (j: Job) => j.sources.map((x) => x.site).join(', ')
+          return (
+            <div key={`${a.id}-${b.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="ui-alert__text">{coName(a.companyId)} 「{b.title}」({src(b)})와 「{a.title}」({src(a)})의 회사가 같고 직무명이 비슷합니다.</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => void save.run(() => api.mergeJobs(b.id, a.id), '한 공고로 합쳤습니다')}>한 공고로 합치기</button>
+                <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void save.run(() => api.dismissDuplicate(a.id, b.id), '따로 두었습니다')}>따로 두기</button>
+              </div>
+            </div>
+          )
+        })}
+        <SaveStatus state={save.state} />
+      </div>
+    </div>
   )
 }

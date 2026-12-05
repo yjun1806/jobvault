@@ -1,0 +1,109 @@
+// 화면에서 고친 것을 저장하는 길. 모두 core/ops 를 거쳐 규격 검사 뒤에 쓴다. 누가 바꿨는지는 user.
+import { existsSync, readFileSync } from 'node:fs'
+import { extname } from 'node:path'
+import type { Hono, Context } from 'hono'
+import * as ops from '../core/ops.ts'
+import { abs, today } from '../core/store.ts'
+import { listSkills } from '../core/skills.ts'
+
+const BY = 'user'
+
+async function json(c: Context): Promise<Record<string, unknown>> {
+  try {
+    return (await c.req.json()) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+async function fileFrom(c: Context): Promise<{ fields: Record<string, string>; file: { name: string; bytes: Uint8Array } | null }> {
+  const form = await c.req.parseBody()
+  const fields: Record<string, string> = {}
+  let file: { name: string; bytes: Uint8Array } | null = null
+  for (const [k, v] of Object.entries(form)) {
+    if (typeof v === 'string') fields[k] = v
+    else if (v instanceof File && v.size > 0) file = { name: v.name, bytes: new Uint8Array(await v.arrayBuffer()) }
+  }
+  return { fields, file }
+}
+
+const MIME: Record<string, string> = { '.pdf': 'application/pdf', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+
+export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
+  // 규격 오류는 400과 이유, 그 밖은 500
+  app.onError((err, c) => {
+    if (err instanceof ops.ValidationError) return c.json({ ok: false, message: err.message, issues: err.issues }, 400)
+    return c.json({ ok: false, message: err.message }, 500)
+  })
+
+  app.patch('/api/jobs/:id', async (c) => {
+    ops.setJob(root, c.req.param('id'), await json(c), BY)
+    return c.json({ ok: true })
+  })
+  app.post('/api/jobs/:id/merge', async (c) => {
+    const { absorb } = await json(c)
+    ops.mergeJobs(root, c.req.param('id'), String(absorb), BY)
+    return c.json({ ok: true })
+  })
+  app.post('/api/jobs/:id/dismiss-duplicate', async (c) => {
+    const { other } = await json(c)
+    ops.dismissDuplicate(root, c.req.param('id'), String(other), BY)
+    return c.json({ ok: true })
+  })
+
+  app.post('/api/applications', async (c) => c.json({ ok: true, ...ops.addApplication(root, await json(c), BY) }))
+  app.patch('/api/applications/:id', async (c) => {
+    ops.setApplication(root, c.req.param('id'), await json(c), BY)
+    return c.json({ ok: true })
+  })
+  app.post('/api/applications/:id/resume', async (c) => {
+    const { resumeId, submittedAt } = await json(c)
+    ops.attachResume(root, c.req.param('id'), String(resumeId), typeof submittedAt === 'string' ? submittedAt : today(), BY)
+    return c.json({ ok: true })
+  })
+  app.post('/api/applications/:id/documents', async (c) => {
+    const { fields, file } = await fileFrom(c)
+    const kind = (['portfolio', 'cover-letter', 'answer', 'other', 'resume'] as const).find((k) => k === fields.kind) ?? 'other'
+    ops.addAppDocument(root, c.req.param('id'), { kind, label: fields.label || file?.name || '서류', submittedAt: fields.submittedAt || today() }, file, BY)
+    return c.json({ ok: true })
+  })
+
+  app.put('/api/singles/:name', async (c) => {
+    const name = c.req.param('name') as ops.SingleName
+    if (!ops.singleNames.includes(name)) return c.json({ ok: false, message: '모르는 설정입니다' }, 404)
+    ops.setSingle(root, name, await json(c), BY)
+    return c.json({ ok: true })
+  })
+
+  app.post('/api/resumes', async (c) => {
+    const { fields, file } = await fileFrom(c)
+    const r = ops.addResume(root, { label: fields.label || file?.name || '이력서', date: fields.date || today(), isSource: fields.isSource === 'true', note: fields.note ?? '' }, file, BY)
+    return c.json({ ok: true, ...r })
+  })
+
+  app.post('/api/sources/:skill', async (c) => {
+    const { enabled } = await json(c)
+    ops.setSourceEnabled(root, c.req.param('skill'), Boolean(enabled), BY)
+    return c.json({ ok: true })
+  })
+
+  app.post('/api/watchlist', async (c) => {
+    const { name, url } = await json(c)
+    return c.json({ ok: true, ...ops.addWatch(root, { name: String(name ?? '').trim(), careersUrl: typeof url === 'string' && url.trim() ? url.trim() : null, companyId: null }, BY) })
+  })
+  app.delete('/api/watchlist/:name', (c) => {
+    ops.removeWatch(root, c.req.param('name'), BY)
+    return c.json({ ok: true })
+  })
+
+  app.get('/api/skills', (c) => c.json(listSkills(repoRoot).map(({ dir: _d, ...rest }) => rest)))
+
+  // 내 이력서와 낸 서류 파일 열기(읽기 전용, data 폴더 안만)
+  app.get('/api/files/*', (c) => {
+    const rel = decodeURIComponent(c.req.path.replace(/^\/api\/files\//, ''))
+    if (!/^(resumes\/CV-\d{4,}|applications\/A-\d{4,})\/[^/]+$/.test(rel) || rel.endsWith('.json')) return c.text('열 수 없는 파일입니다', 404)
+    const p = abs(root, rel)
+    if (!existsSync(p)) return c.text('파일이 없습니다', 404)
+    return c.body(readFileSync(p), 200, { 'Content-Type': MIME[extname(p).toLowerCase()] ?? 'application/octet-stream' })
+  })
+}

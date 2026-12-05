@@ -5,11 +5,23 @@ import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { Vault, VaultEvent } from './vault.ts'
+import { mountWriteApi } from './api.ts'
 
 export const APP_NAME = 'jobvault'
 
-export function createApp(vault: Vault, opts: { webDir: string; version: string }) {
+export function createApp(vault: Vault, opts: { webDir: string; version: string; repoRoot: string }) {
   const app = new Hono()
+
+  // 다른 웹사이트가 이 서버로 요청을 보내지 못하게 한다.
+  // 1) 주소가 127.0.0.1이나 localhost가 아니면 거절(DNS rebinding 막기)
+  // 2) 읽기가 아닌 요청은 jobvault 화면이 붙이는 머리글이 있어야 한다(CSRF 막기. 이 머리글은 다른 사이트가 붙이면 사전 확인에서 막힌다)
+  app.use('/api/*', async (c, next) => {
+    const host = (c.req.header('host') ?? '').replace(/:\d+$/, '')
+    if (host !== '127.0.0.1' && host !== 'localhost') return c.json({ ok: false, message: '허용하지 않은 주소입니다' }, 403)
+    if (c.req.method !== 'GET' && c.req.header('x-jobvault') !== '1') return c.json({ ok: false, message: 'jobvault 화면에서 보낸 요청이 아닙니다' }, 403)
+    await next()
+  })
+  mountWriteApi(app, vault.root, opts.repoRoot)
 
   app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root }))
 
