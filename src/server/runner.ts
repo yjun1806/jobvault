@@ -124,14 +124,35 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
 
   child.on('close', (code) => {
     active.delete(id)
-    log.end(`\n[끝남: 종료 코드 ${code}]\n`)
-    closeIfOpen(opts.root, id, code === 0 ? 'done' : 'failed', code === 0 ? [] : [`에이전트가 종료 코드 ${code}로 끝났습니다. runs/${id}.log 를 보세요.`])
+    log.end(`\n[끝남: 종료 코드 ${code}]\n`, () => {
+      const reason = code === 0 ? null : agentError(join(opts.root, 'runs', `${id}.log`))
+      closeIfOpen(opts.root, id, code === 0 ? 'done' : 'failed', code === 0 ? [] : [
+        reason ? `에이전트가 멈췄습니다: ${reason}` : `에이전트가 종료 코드 ${code}로 끝났습니다. runs/${id}.log 를 보세요.`,
+      ])
+    })
   })
   child.on('error', (e) => {
     active.delete(id)
     closeIfOpen(opts.root, id, 'failed', [`에이전트를 실행하지 못했습니다: ${e.message}`])
   })
   return { id }
+}
+
+// 로그 끝에서 에이전트가 낸 오류 문장을 찾는다(Claude Code의 result, Codex의 error, turn.failed)
+function agentError(logPath: string): string | null {
+  try {
+    const lines = readFileSync(logPath, 'utf8').split('\n').slice(-200).reverse()
+    for (const l of lines) {
+      if (!l.startsWith('{')) continue
+      const j = JSON.parse(l) as { type?: string; message?: string; error?: { message?: string }; is_error?: boolean; result?: string; subtype?: string }
+      if (j.type === 'turn.failed' && j.error?.message) return j.error.message
+      if (j.type === 'error' && j.message) return j.message
+      if (j.type === 'result' && j.is_error) return j.result ?? j.subtype ?? null
+    }
+  } catch {
+    // 로그를 못 읽으면 종료 코드만 알린다
+  }
+  return null
 }
 
 // 에이전트가 jv run finish 를 하지 않고 끝났으면 서버가 닫는다. 검사에 실패하면 check-failed
