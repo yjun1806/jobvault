@@ -244,7 +244,7 @@ function ApplyButton({ job, state }: { job: Job; state: VaultState }) {
     <>
       <SaveStatus state={save.state} />
       <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save.run(async () => {
-        const r = await api.addApplication({ companyId: job.companyId, title: job.title, jobId: job.id })
+        const r = await api.addApplication({ companyId: job.companyId, title: job.title, jobId: job.id, channel: job.sources[0] ? `${job.sources[0].site} 지원` : null })
         window.location.hash = href('applications', r.id)
       }, '지원 기록을 만들었습니다')}><PaperPlaneTilt size={18} aria-hidden />지원 기록 만들기</button>
     </>

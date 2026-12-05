@@ -7,13 +7,14 @@ import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
 
-export type RunTask = 'find-jobs' | 'update-jobs' | 'import-resume'
-type Request = { task: RunTask; target?: string | null; ids?: string[] }
+export type RunTask = 'find-jobs' | 'update-jobs' | 'import-resume' | 'update-application'
+type Request = { task: RunTask; target?: string | null; ids?: string[]; note?: string | null }
 
 const TASK_TITLE: Record<RunTask, string> = {
   'find-jobs': '새 공고 찾기',
   'update-jobs': '공고 업데이트',
   'import-resume': '이력서 읽기',
+  'update-application': '지원 기록 채우기',
 }
 
 const Ctx = createContext<(r: Request) => void>(() => {})
@@ -41,7 +42,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   useEffect(() => {
     if (req.task === 'find-jobs' || req.task === 'update-jobs') void api.todo(req.task, req.ids).then(setTodo).catch(() => setTodo(null))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const needsBrowser = req.task !== 'import-resume'
+  const needsBrowser = req.task !== 'import-resume' && req.task !== 'update-application'
   const browser = useBrowser()
   const noBrowser = needsBrowser && browser.info !== null && !browser.info.installed
   const sourceOn = Object.entries(state.singles.sources?.skills ?? {}).some(([k, v]) => v.enabled && k.startsWith('source-'))
@@ -82,7 +83,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
     <div className="ui-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <section className="ui-dialog ui-dialog--lg" role="dialog" aria-modal="true" aria-labelledby="run-title">
         <div className="ui-dialog__head">
-          <h2 className="ui-dialog__title" id="run-title">{TASK_TITLE[req.task]}{req.target ? `: ${req.target}` : ''}</h2>
+          <h2 className="ui-dialog__title" id="run-title">{TASK_TITLE[req.task]}</h2>
           <button type="button" className="ui-dialog__close" aria-label="닫기" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="ui-dialog__body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -115,15 +116,15 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
 
           <div className="ui-alert" role="note">
             <Info size={20} aria-hidden />
-            <div className="ui-alert__body"><div className="ui-alert__text">사이트는 ego lite로 읽고, 에이전트는 이 저장소의 스킬로 일해 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 조건과 이력은 그 에이전트를 만든 회사의 서비스로 전달됩니다.</div></div>
+            <div className="ui-alert__body"><div className="ui-alert__text">{needsBrowser ? '사이트는 ego lite로 읽고, ' : ''}에이전트는 이 저장소의 스킬로 일해 결과를 data 폴더에 씁니다. 에이전트가 읽는 내용은 그 에이전트를 만든 회사의 서비스로 전달됩니다.</div></div>
           </div>
         </div>
         <div className="ui-dialog__foot">
           <span style={{ marginRight: 'auto' }}><SaveStatus state={save.state} /></span>
           <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>취소</button>
           <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0 || noBrowser || noSource}
-            onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, ids: req.ids, skipLogin: skip }); onClose() }, '시작했습니다')}>
-            <MagnifyingGlass size={18} aria-hidden />{blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
+            onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, note: req.note ?? null, ids: req.ids, skipLogin: skip }); onClose() }, '시작했습니다')}>
+            {blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
           </button>
         </div>
       </section>
@@ -172,7 +173,7 @@ export function RunDock({ state }: { state: VaultState }) {
         <button type="button" className="app-dock__toggle" aria-expanded={open} aria-controls="run-detail" onClick={() => setOpen((o) => !o)}>
           {running ? <span role="status" className="app-dock__state"><span className="ui-spinner" aria-hidden /><span className="ui-sr-only">진행 중</span></span> : <Badge tone={runStatusTone[latest.status]}>{runStatusLabel[latest.status]}</Badge>}
           <span className="app-dock__title">{title}</span>
-          <span className="app-dock__now">{running ? nowText : `단계 ${done}/${total}, 새로 더한 공고 ${added}건`}</span>
+          <span className="app-dock__now">{running ? nowText : latest.task === 'find-jobs' ? `단계 ${done}/${total}, 새로 더한 공고 ${added}건` : `단계 ${done}/${total}`}</span>
           {running && total > 0 ? <span className="app-dock__count">{done}/{total}</span> : null}
           <CaretUp size={16} className="app-dock__caret" aria-hidden />
           <span className="ui-sr-only">{open ? '자세히 접기' : '자세히 보기'}</span>
@@ -354,6 +355,14 @@ function RunPreview({ req, state, todo }: { req: Request; state: VaultState; tod
       <div className="app-preview">
         {rows.length > 0 ? <ul>{rows.map((r) => <li key={r}>{r}</li>)}</ul> : <p>지금 다시 확인할 공고나 조사할 회사가 없습니다. 24시간 안에 확인한 공고는 건너뜁니다.</p>}
         <p className="app-muted">공고 다시 확인은 에이전트 없이 합니다. 에이전트는 바뀐 공고 다시 읽기, 회사 조사, 출퇴근이 있을 때만 띄웁니다.</p>
+      </div>
+    )
+  }
+  if (req.task === 'update-application' && req.note) {
+    return (
+      <div className="app-preview">
+        <p>이 내용을 읽고 지원 기록의 단계, 다음 일정, 기록, 결과를 채웁니다.</p>
+        <blockquote className="app-preview__quote">{req.note}</blockquote>
       </div>
     )
   }

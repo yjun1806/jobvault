@@ -216,6 +216,7 @@ export function mountRunApi(app: Hono, root: string, repoRoot: string) {
         task: body.task as Task,
         skills: Array.isArray(body.skills) ? body.skills.map(String) : undefined,
         target: typeof body.target === 'string' ? body.target : null,
+        note: typeof body.note === 'string' ? body.note.slice(0, 8000) : null,
         skipLogin: Array.isArray(body.skipLogin) ? body.skipLogin.map(String) : [],
       })
       return c.json({ ok: true, ...r })

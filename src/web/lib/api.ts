@@ -41,7 +41,7 @@ export const api = {
   skills: async () => (await fetch('/api/skills')).json() as Promise<SkillInfo[]>,
   browser: async (fresh = false) => (await fetch(`/api/browser${fresh ? '?fresh=1' : ''}`)).json() as Promise<BrowserInfo>,
   agents: async (fresh = false) => (await fetch(`/api/agents${fresh ? '?fresh=1' : ''}`)).json() as Promise<AgentInfo[]>,
-  startRun: (body: { agent: string; task: string; target?: string | null; ids?: string[]; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
+  startRun: (body: { agent: string; task: string; target?: string | null; note?: string | null; ids?: string[]; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
   stopRun: (id: string) => call('POST', `/api/runs/${id}/stop`),
   runLog: async (id: string) => {
     const res = await fetch(`/api/runs/${encodeURIComponent(id)}/log`)
