@@ -87,7 +87,7 @@ function MeView({ me, state }: { me?: Me; state: VaultState }) {
       ['적합도에 쓰는 이력', (
         <span className="app-profile__line">
           <span>{counts || '아직 없음'}</span>
-          {hasResume ? <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => run({ task: 'import-resume' })}>이력서에서 다시 읽기</button> : null}
+          {hasResume ? <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => run({ task: 'import-resume' })}>이력서 다시 읽기</button> : null}
         </span>
       )],
     ]} />

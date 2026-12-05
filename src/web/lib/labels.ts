@@ -1,7 +1,7 @@
 // 상태 낱말과 색의 대응표. 화면은 이 표로만 상태를 그린다
 export type Tone = 'success' | 'info' | 'warning' | 'danger' | 'neutral'
 
-export const triageLabel = { new: '새 공고', interested: '관심', later: '보류', skipped: '제외' } as const
+export const triageLabel = { new: '분류 전', interested: '관심', later: '보류', skipped: '제외' } as const
 
 export const stageLabel = {
   preparing: '준비 중',

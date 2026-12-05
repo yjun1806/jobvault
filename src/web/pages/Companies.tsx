@@ -141,7 +141,7 @@ function CompanyDrawer({ c, state }: { c: Company; state: VaultState }) {
         </div>
         <aside className="app-drail" aria-label="기본 정보와 조사 기록">
           {jobs.length > 0 ? (
-            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'update-jobs', ids: jobs.map((j) => j.id) })}><ArrowsClockwise size={16} aria-hidden />이 회사 업데이트</button>
+            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'update-jobs', ids: jobs.map((j) => j.id) })}><ArrowsClockwise size={16} aria-hidden />이 회사 공고 업데이트</button>
           ) : null}
           <DSection title="기본 정보">
             <Meta items={[

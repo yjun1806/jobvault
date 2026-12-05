@@ -1,5 +1,5 @@
 import { Tray, BookmarkSimple, PaperPlaneTilt, CalendarCheck, Sparkle, MagnifyingGlass } from '@phosphor-icons/react'
-import { JobFlags } from '../components/JobFlags.tsx'
+import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import type { VaultState, Change } from '../lib/types.ts'
 import { Badge, Fit, Section, Empty } from '../components/ui.tsx'
@@ -17,6 +17,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
   const today = todayIso()
 
   const newJobs = jobs.filter((j) => j.triage === 'new')
+  const unseen = jobs.filter((j) => jobFlags(j).isNew).length
   const interested = jobs.filter((j) => j.triage === 'interested')
   const active = apps.filter((a) => a.stage !== 'preparing' && a.stage !== 'closed')
 
@@ -46,7 +47,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
 
   if (jobs.length === 0 && apps.length === 0) {
     return (
-      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 설정에서 공고 소스를 켜고 위쪽의 「새 공고 찾기」를 누르거나, 이 저장소에서 띄운 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요. 찾는 대로 여기에 바로 나타납니다.">
+      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 설정에서 공고 소스를 켜고 위쪽의 「새 공고 찾기」를 눌러 보세요.">
         <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 설정으로 가기</a>
       </Empty>
     )
@@ -58,15 +59,14 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
         <div className="app-head__text">
           <h2 className="ui-heading ui-heading--display">{longToday()}</h2>
           <p>
-            {newJobs.length > 0 ? `아직 안 본 공고가 ${newJobs.length}건 있습니다.` : '새로 찾은 공고는 다 보았습니다.'}
+            {newJobs.length > 0 ? `분류하지 않은 공고가 ${newJobs.length}건 있습니다.` : '찾은 공고를 모두 분류했습니다.'}
             {running.length > 0 ? ` 에이전트가 지금 ${running.length}건을 조사하고 있습니다.` : ''}
           </p>
         </div>
-        {newJobs.length > 0 ? <a className="ui-btn ui-btn--primary" href={href('jobs')}><Sparkle size={18} aria-hidden />새 공고 보기</a> : null}
       </div>
 
       <section className="app-pulse" aria-label="요약">
-        <Pulse icon={<Tray size={16} aria-hidden />} label="새로 찾은 공고" num={newJobs.length} sub="아직 안 본 공고" />
+        <Pulse icon={<Tray size={16} aria-hidden />} label="분류 전 공고" num={newJobs.length} sub={`안 열어 본 공고 ${unseen}건`} />
         <Pulse icon={<BookmarkSimple size={16} aria-hidden />} label="관심 공고" num={interested.length} sub="지원 전 공고" />
         <Pulse icon={<PaperPlaneTilt size={16} aria-hidden />} label="진행 중 지원" num={active.length} sub={active.length > 0 ? `면접 ${active.filter((a) => a.stage === 'interview').length}건` : '없음'} />
         <Pulse icon={<CalendarCheck size={16} aria-hidden />} label="이번 주 할 일" num={dueThisWeek} sub={todos[0] ? `가장 빠른 날 ${monthDay(todos[0].date)}` : '없음'} />
@@ -89,8 +89,8 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
             )}
           </Section>
 
-          <Section title="잘 맞는 새 공고" desc="적합도는 에이전트가 내 이력과 찾는 조건으로 매깁니다.">
-            {best.length === 0 ? <p className="app-muted">새 공고가 없습니다.</p> : (
+          <Section title="분류 전 공고 중 잘 맞는 것" actions={newJobs.length > 0 ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={href('jobs')}>공고에서 모두 보기</a> : undefined}>
+            {best.length === 0 ? <p className="app-muted">분류 전 공고가 없습니다.</p> : (
               <div className="app-tablebox">
                 <table className="ui-table">
                   <thead><tr><th scope="col">공고</th><th scope="col">출처</th><th scope="col">적합도</th></tr></thead>

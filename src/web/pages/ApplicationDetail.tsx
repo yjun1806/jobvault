@@ -76,12 +76,12 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
           <p>{app.appliedAt ? `${monthDay(app.appliedAt)} 지원` : '아직 지원 전'}{app.next ? `, 다음 일정 ${app.next.due ? `${monthDay(app.next.due)} ` : ''}${app.next.what}` : ''}</p>
         </div>
         {job ? <a className="ui-btn ui-btn--secondary" href={href('jobs', job.id)}>공고 보기</a> : null}
-        <a className="ui-btn ui-btn--secondary" href={href('companies', app.companyId)}>회사 조사</a>
+        <a className="ui-btn ui-btn--secondary" href={href('companies', app.companyId)}>회사 정보</a>
       </div>
 
       <div className="app-cols">
         <div className="app-cols__main">
-          <Section title="낸 서류" desc="지원할 때 낸 파일은 이 지원 기록에 사본으로 남습니다. 이력서를 나중에 고쳐도 여기는 바뀌지 않습니다.">
+          <Section title="낸 서류">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {app.documents.length === 0 ? <p className="app-muted">아직 붙인 서류가 없습니다.</p> : app.documents.map((d, i) => (
                 <div className="app-card" key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -141,7 +141,7 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
             </div>
           </Section>
 
-          <Section title="회고" divided desc="끝난 지원에서 얻은 것. 에이전트가 다음 지원을 준비할 때 읽습니다.">
+          <Section title="회고" divided>
             <div className="app-form">
               <LinesInput label="잘된 것" optional value={form.worked} onChange={(v) => set('worked', v)} />
               <LinesInput label="고칠 것" optional value={form.improve} onChange={(v) => set('improve', v)} />

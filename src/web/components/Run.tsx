@@ -13,7 +13,7 @@ type Request = { task: RunTask; target?: string | null; ids?: string[] }
 const TASK_TITLE: Record<RunTask, string> = {
   'find-jobs': '새 공고 찾기',
   'update-jobs': '공고 업데이트',
-  'import-resume': '이력서로 이력 채우기',
+  'import-resume': '이력서 읽기',
 }
 
 const Ctx = createContext<(r: Request) => void>(() => {})
