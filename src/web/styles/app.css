@@ -18,7 +18,7 @@
   .app-brand { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-16) var(--space-12) var(--space-20); }
   .app-brand__mark { width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--accent); color: var(--text-on-accent); display: grid; place-items: center; }
   .app-brand__name { font: 600 17px/24px var(--font-display); letter-spacing: -0.02em; }
-  .app-brand__where { font: 400 12px/16px var(--font-mono); color: var(--text-3); }
+  .app-brand__sub { font: 500 12px/16px var(--font-sans); color: var(--text-3); }
 
   /* 실시간 연결 표시: 파일을 보고 있다는 것만 알린다 */
   .app-live { display: inline-flex; align-items: center; gap: var(--space-8); font: 500 12px/16px var(--font-sans); color: var(--text-2); padding: var(--space-4) var(--space-10); border: 1px solid var(--border); border-radius: var(--radius-full); background: var(--surface); }
@@ -164,7 +164,7 @@
     .app-side { position: static; height: auto; flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
     .app-side .ui-sidebar { width: auto; min-height: 0; flex-direction: row; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-right: 0; overflow-x: auto; }
     .app-side .app-brand { padding: 0 var(--space-8) 0 0; }
-    .app-side .app-brand__where { display: none; }
+    .app-side .app-brand__sub { display: none; }
     .app-side .ui-sidebar__group, .app-side .ui-sidebar__list { display: flex; gap: var(--space-2); }
     .app-side .ui-sidebar__item { white-space: nowrap; }
     .app-wide-only { display: none; }

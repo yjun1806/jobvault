@@ -42,11 +42,11 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
     <div className="app">
       <aside className="app-side">
         <nav className="ui-sidebar" aria-label="주 메뉴">
-          <div className="app-brand">
+          <div className="app-brand" title={state ? `데이터 폴더: ${state.root}` : undefined}>
             <span className="app-brand__mark"><LockSimple size={16} weight="bold" aria-hidden /></span>
             <div>
               <div className="app-brand__name">jobvault</div>
-              <div className="app-brand__where">{state ? shortPath(state.root) : ''}</div>
+              <div className="app-brand__sub">구직관리</div>
             </div>
           </div>
           <div className="ui-sidebar__group">{list(1)}</div>
@@ -80,9 +80,4 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
       </div>
     </div>
   )
-}
-
-function shortPath(p: string): string {
-  const parts = p.split('/')
-  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : p
 }
