@@ -64,7 +64,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
       <div style={{ maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
         <div className="app-brand" style={{ padding: 0 }}>
           <span className="app-brand__mark"><LockSimple size={16} weight="bold" aria-hidden /></span>
-          <div><div className="app-brand__name">jobvault</div><div className="app-brand__sub">구직관리 처음 설정</div></div>
+          <div><div className="app-brand__name">구직관리</div><div className="app-brand__sub">처음 설정</div></div>
         </div>
 
         <ol className="ui-stepper" aria-label="설정 단계">
