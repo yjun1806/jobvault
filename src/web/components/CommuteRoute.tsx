@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import { PersonSimpleWalk, Train, Bus, ArrowSquareOut, House, Buildings } from '@phosphor-icons/react'
+import { PersonSimpleWalk, ArrowSquareOut, House, Buildings } from '@phosphor-icons/react'
 import type { Company } from '../lib/types.ts'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -30,17 +30,20 @@ export function lineColor(leg: Leg): string {
 }
 const legName = (l: Leg) => (l.mode === 'walk' ? '도보' : l.mode === 'bus' ? `${l.line ?? ''}번 버스` : l.line ?? '열차')
 
-export default function CommuteRoute({ commute, home, to, compact }: { commute: Commute; home: LngLat | null; to: LngLat | null; compact?: boolean }) {
+export default function CommuteRoute({ commute, home, to, toLabel, compact }: { commute: Commute; home: LngLat | null; to: LngLat | null; toLabel?: string | null; compact?: boolean }) {
   return (
     <div className={`app-commute${compact ? ' app-commute--compact' : ''}`}>
       <div className="app-commute__head">
         <span className="app-commute__basis">{commute.from}에서 {commute.mode === 'car' ? '자동차' : '대중교통'}으로 {commute.minutes}분, {commute.basis || '잰 때 기준'}</span>
-        {commute.url ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={commute.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />네이버 지도에서 길찾기</a> : null}
+        <span className="app-commute__links">
+          {commute.url ? <a href={commute.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />네이버 지도 길찾기</a> : null}
+          {toLabel ? <a href={`https://map.kakao.com/?sName=${encodeURIComponent(commute.from)}&eName=${encodeURIComponent(toLabel)}`} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />카카오맵 길찾기</a> : null}
+        </span>
       </div>
       {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{commute.route}</p>}
       <div className="app-commute__body">
         <RouteMap legs={commute.legs} home={home} to={to} fromLabel={commute.from} />
-        {commute.legs.length > 0 && !compact ? <Steps legs={commute.legs} from={commute.from} /> : null}
+        {commute.legs.length > 0 ? <Steps legs={commute.legs} from={commute.from} /> : null}
       </div>
     </div>
   )
@@ -61,22 +64,56 @@ function LegBar({ legs, total }: { legs: Leg[]; total: number }) {
   )
 }
 
-// 길 안내: 출발 → (도보) → 노선 승차 역 → 하차 역 → … → 회사
+// 길 안내: 「영종역에서 공항철도 승차」, 「홍대입구역 하차, 2호선 환승」, 「을지로입구역 하차(5번 출구)」, 「도보 6분(416m)」
+function meters(path: [number, number][] | undefined): number | null {
+  if (!path || path.length < 2) return null
+  let m = 0
+  for (let i = 1; i < path.length; i++) {
+    const [x1, y1] = path[i - 1]!, [x2, y2] = path[i]!
+    const kx = 111320 * Math.cos((y1 * Math.PI) / 180)
+    m += Math.hypot((x2 - x1) * kx, (y2 - y1) * 110540)
+  }
+  return Math.round(m / 10) * 10
+}
+type Row = { color: string | null; kind: 'start' | 'ride' | 'stop' | 'walk' | 'end'; title: string; sub?: string }
 function Steps({ legs, from }: { legs: Leg[]; from: string }) {
+  const rides = legs.filter((l) => l.mode !== 'walk')
+  const rows: Row[] = [{ color: null, kind: 'start', title: `${from}에서 출발` }]
+  let transferWalk: number | null = null // 갈아타는 역에서 걷는 시간(환승 줄에 붙인다)
+  legs.forEach((l, i) => {
+    if (l.mode === 'walk') {
+      const last = rows.at(-1)
+      if (last?.kind === 'ride' && last.title.endsWith('환승')) { transferWalk = l.minutes; return }
+      const m = meters(l.path)
+      rows.push({ color: null, kind: 'walk', title: `도보 ${l.minutes}분${m ? `(${m}m)` : ''}` })
+      return
+    }
+    const n = rides.indexOf(l)
+    const prev = rides[n - 1]
+    const transferHere = prev && prev.alight?.name && prev.alight.name === l.board?.name
+    if (!transferHere) rows.push({ color: lineColor(l), kind: 'ride', title: `${l.board?.name ?? '타는 곳'}에서 ${legName(l)} 승차`, sub: `약 ${l.minutes}분` })
+    else {
+      const k = rows.length - 1
+      rows[k] = { ...rows[k]!, sub: `${transferWalk ? `갈아타기 도보 ${transferWalk}분, ` : ''}이후 약 ${l.minutes}분` }
+      transferWalk = null
+    }
+    const next = rides[n + 1]
+    if (next && next.board?.name && next.board.name === l.alight?.name) {
+      rows.push({ color: lineColor(next), kind: 'ride', title: `${l.alight.name} 하차, ${legName(next)} 환승` })
+    } else {
+      const exit = !next && l.exit ? l.exit.name.replace(/^.*?역\s*/, '') : null
+      rows.push({ color: lineColor(l), kind: 'stop', title: `${l.alight?.name ?? '내리는 곳'} 하차${exit ? `(${exit})` : ''}` })
+    }
+  })
+  rows.push({ color: null, kind: 'end', title: '회사 도착' })
   return (
     <ol className="app-steps2">
-      <li className="app-steps2__stop"><span className="app-steps2__dot"><House size={12} weight="fill" aria-hidden /></span><span className="app-steps2__name">{from}</span><span className="app-steps2__meta">출발</span></li>
-      {legs.map((l, i) => l.mode === 'walk' ? (
-        <li key={i} className="app-steps2__walk"><span className="app-steps2__rail" /><PersonSimpleWalk size={14} aria-hidden /><span>걷기 {l.minutes}분</span></li>
-      ) : (
-        <li key={i} className="app-steps2__ride" style={{ ['--_c' as string]: lineColor(l) }}>
-          <div className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--line" /><span className="app-steps2__name">{l.board?.name ?? '타는 곳'}</span><span className="app-steps2__chip">{l.mode === 'bus' ? <Bus size={12} aria-hidden /> : <Train size={12} aria-hidden />}{legName(l)}</span><span className="app-steps2__meta">승차</span></div>
-          <div className="app-steps2__track"><span className="app-steps2__rail app-steps2__rail--line" /><span>{l.minutes}분</span></div>
-          <div className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--line" /><span className="app-steps2__name">{l.alight?.name ?? '내리는 곳'}</span><span className="app-steps2__meta">하차</span></div>
-          {l.exit ? <div className="app-steps2__exit">{l.exit.name.replace(/^.*?역\s*/, '')}로 나가기</div> : null}
+      {rows.map((r, i) => (
+        <li key={i} className={`app-steps2__row app-steps2__row--${r.kind}`} style={r.color ? { ['--_c' as string]: r.color } : undefined}>
+          <span className="app-steps2__dot" aria-hidden>{r.kind === 'start' ? <House size={11} weight="fill" /> : r.kind === 'end' ? <Buildings size={11} weight="fill" /> : r.kind === 'walk' ? <PersonSimpleWalk size={12} /> : null}</span>
+          <span className="app-steps2__text"><span className="app-steps2__name">{r.title}</span>{r.sub ? <span className="app-steps2__meta">{r.sub}</span> : null}</span>
         </li>
       ))}
-      <li className="app-steps2__stop"><span className="app-steps2__dot app-steps2__dot--end"><Buildings size={12} weight="fill" aria-hidden /></span><span className="app-steps2__name">회사</span><span className="app-steps2__meta">도착</span></li>
     </ol>
   )
 }

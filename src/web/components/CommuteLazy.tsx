@@ -11,7 +11,7 @@ export function Commute({ company, state, compact }: { company: Company; state: 
   const home = state.singles.preferences?.commute.fromCoords ?? null
   return (
     <Suspense fallback={<div className="ui-skeleton" style={{ height: compact ? 260 : 380 }} aria-busy="true" />}>
-      <CommuteRoute commute={c} home={home} to={company.address.coords} compact={compact} />
+      <CommuteRoute commute={c} home={home} to={company.address.coords} toLabel={company.address.text} compact={compact} />
     </Suspense>
   )
 }

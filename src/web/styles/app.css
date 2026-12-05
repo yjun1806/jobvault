@@ -343,11 +343,12 @@
   /* 출퇴근 경로(회사와 공고 서랍) */
   .app-commute { display: flex; flex-direction: column; gap: var(--space-12); }
   .app-commute__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8) var(--space-12); }
-  .app-commute__head .ui-btn { margin-left: auto; align-self: center; }
+  .app-commute__links { margin-left: auto; display: flex; gap: var(--space-12); }
+  .app-commute__links a { display: inline-flex; align-items: center; gap: var(--space-4); font: 500 13px/20px var(--font-sans); color: var(--accent-text); }
   .app-commute__min { font: 600 28px/32px var(--font-display); letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
   .app-commute__min small { margin-left: 2px; font: 500 14px/20px var(--font-sans); color: var(--text-2); }
   .app-commute__basis { font: 400 13px/20px var(--font-sans); color: var(--text-2); }
-  .app-commute__body { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--space-16); align-items: start; }
+  .app-commute__body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: var(--space-16); align-items: start; }
   .app-commute--compact .app-commute__body { grid-template-columns: minmax(0, 1fr); }
   .app-commute__map { position: relative; }
   .app-commute__canvas { height: 360px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
@@ -357,18 +358,6 @@
   .app-legbar__seg { min-width: 44px; display: flex; align-items: center; justify-content: center; gap: var(--space-4); padding: 0 var(--space-6); background: var(--_c); color: #fff; font: 600 11px/16px var(--font-sans); white-space: nowrap; overflow: hidden; }
   .app-legbar__seg b { font-weight: 500; opacity: 0.9; }
   .app-legbar__seg--walk { min-width: 40px; background: var(--surface-sunken); color: var(--text-2); }
-  .app-steps2 { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; font: 400 13px/20px var(--font-sans); }
-  .app-steps2__stop { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); column-gap: var(--space-8); }
-  .app-steps2__stop .app-steps2__chip { grid-column: 2; grid-row: 2; justify-self: start; }
-  .app-steps2__name { font-weight: 600; color: var(--text); }
-  .app-steps2__meta { font-size: 12px; color: var(--text-3); }
-  .app-steps2__dot { width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-full); background: var(--text); color: var(--surface); }
-  .app-steps2__dot--line { width: 14px; height: 14px; margin: 3px; box-sizing: border-box; background: var(--surface); border: 3px solid var(--_c); }
-  .app-steps2__dot--end { background: var(--accent); color: var(--text-on-accent); }
-  .app-steps2__chip { display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-6); border-radius: var(--radius-sm); background: var(--_c); color: #fff; font: 600 11px/18px var(--font-sans); }
-  .app-steps2__walk, .app-steps2__track { position: relative; display: flex; align-items: center; gap: var(--space-6); min-height: 32px; padding-left: 28px; color: var(--text-2); }
-  .app-steps2__rail { position: absolute; left: 9px; top: 0; bottom: 0; border-left: 2px dotted var(--border-strong); }
-  .app-steps2__rail--line { left: 8px; border-left: 4px solid var(--_c); }
   .app-map-stn { padding: 1px 6px; border: 2px solid var(--_c); border-radius: var(--radius-full); background: #fff; color: #1d2228; font: 600 11px/14px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 2px rgb(0 0 0 / 0.15); }
   .app-map-end { padding: 3px 8px; border-radius: var(--radius-md); background: var(--accent); color: var(--text-on-accent); font: 600 12px/16px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
   .app-map-end--home { background: #1d2228; color: #fff; }
@@ -418,6 +407,19 @@
   .app-commute__views button:hover { background: var(--surface-hover); color: var(--text); }
   .app-commute__views button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
   .app-commute__views button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-  .app-steps2__exit { margin: 2px 0 0 28px; padding: 0 var(--space-6); justify-self: start; width: fit-content; border-radius: var(--radius-sm); background: #f6c344; color: #1d2228; font: 600 11px/18px var(--font-sans); }
   .app-commute__nolegs { top: auto; bottom: var(--space-12); color: var(--text-2); }
+  .app-steps2 { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+  .app-steps2__row { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-10, 10px); padding-bottom: var(--space-12); }
+  .app-steps2__row:last-child { padding-bottom: 0; }
+  .app-steps2__row:not(:last-child)::before { content: ""; position: absolute; left: 9px; top: 20px; bottom: 0; border-left: 2px dotted var(--border-strong); }
+  .app-steps2__row--ride:not(:last-child)::before, .app-steps2__row--start:has(+ .app-steps2__row--ride)::before { border-left: 3px solid var(--_c, var(--border-strong)); left: 8.5px; }
+  .app-steps2__dot { width: 20px; height: 20px; display: grid; place-items: center; box-sizing: border-box; border-radius: var(--radius-full); background: var(--surface); color: var(--text-2); z-index: 1; }
+  .app-steps2__row--ride .app-steps2__dot, .app-steps2__row--stop .app-steps2__dot { border: 4px solid var(--_c); }
+  .app-steps2__row--start .app-steps2__dot { background: var(--text); color: var(--surface); }
+  .app-steps2__row--end .app-steps2__dot { background: var(--accent); color: var(--text-on-accent); }
+  .app-steps2__row--walk .app-steps2__dot { border: 1.5px dashed var(--border-strong); }
+  .app-steps2__text { display: flex; flex-direction: column; min-width: 0; padding-top: 1px; }
+  .app-steps2__name { font: 500 14px/20px var(--font-sans); color: var(--text); }
+  .app-steps2__row--walk .app-steps2__name { font-weight: 400; color: var(--text-2); }
+  .app-steps2__meta { font: 400 12px/18px var(--font-sans); color: var(--text-3); }
 }
