@@ -419,4 +419,5 @@
   .app-commute__views button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
   .app-commute__views button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   .app-steps2__exit { margin: 2px 0 0 28px; padding: 0 var(--space-6); justify-self: start; width: fit-content; border-radius: var(--radius-sm); background: #f6c344; color: #1d2228; font: 600 11px/18px var(--font-sans); }
+  .app-commute__nolegs { top: auto; bottom: var(--space-12); color: var(--text-2); }
 }

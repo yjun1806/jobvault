@@ -123,7 +123,6 @@ function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | n
         prev = legs.slice(i + 1).find((x) => x.board?.coords)?.board?.coords ?? to
       }
     })
-    if (legs.length === 0 && home && to) features.push(line([home, to], '#8a8f98', true))
 
     const markers: maplibregl.Marker[] = []
     const pin = (at: LngLat, el: HTMLElement) => { markers.push(new maplibregl.Marker({ element: el }).setLngLat([at.lng, at.lat]).addTo(m)); add(at) }
@@ -180,6 +179,7 @@ function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | n
         <button type="button" aria-pressed={view === 'all'} onClick={() => show('all')}>전체 경로 보기</button>
         <button type="button" aria-pressed={view === 'near'} onClick={() => show('near')} disabled={!to}>회사 근처 보기</button>
       </div>
+      {legs.length === 0 ? <p className="app-commute__failed app-commute__nolegs">경로는 아직 그리지 못했습니다. 다음 「공고 업데이트」 때 길찾기 경로를 다시 잽니다.</p> : null}
       {failed ? <p className="app-commute__failed">지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p> : null}
     </div>
   )

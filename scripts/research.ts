@@ -39,7 +39,9 @@ function runScript(file: string, args: string[], timeoutMs: number): Record<stri
 
 if (task === 'update-jobs') {
   const res = runScript(join(ROOT, 'scripts', 'refresh.ts'), [...runArgs, ...(values.ids ? ['--ids', values.ids] : [])], 60 * 60_000)
-  console.log(JSON.stringify({ ok: res.ok !== false, task, refresh: res }))
+  // 출퇴근도 에이전트 없이 잰다(길찾기 시간, 선로와 걷는 길 모양)
+  const commute = runScript(join(ROOT, 'scripts', 'commute.ts'), runArgs, 120 * 60_000)
+  console.log(JSON.stringify({ ok: res.ok !== false, task, refresh: res, commute }))
   process.exit(0)
 }
 

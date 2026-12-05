@@ -52,7 +52,7 @@ echo '{"duties":["…"],"requirements":["…"],"summary":"…"}' | pnpm -s jv jo
 
 ### 3. 출퇴근(`commute`)
 
-`commute` 스킬로 잰다.
+기계 단계(`scripts/commute.ts`)가 이미 쟀다. `jv todo`에 남은 회사(길찾기 실패 등)만 `commute` 스킬로 잰다.
 
 ## 지키는 것
 

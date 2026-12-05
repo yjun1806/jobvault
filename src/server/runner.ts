@@ -159,7 +159,7 @@ function buildPrompt(runId: string, task: Task, skills: string[], target: string
 // 에이전트가 쓸 수 있는 도구를 좁힌다(데이터는 jv로만, 파일 쓰기는 고친 스킬 자리만)
 const CLAUDE_ALLOWED = [
   'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch',
-  'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)',
+  'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)', 'Bash(node scripts/commute.ts:*)',
   'Bash(pnpm -s jv:*)', 'Bash(pnpm jv:*)', 'Bash(pnpm -s check:*)', 'Bash(pnpm check:*)',
   'Bash(node .agents/skills/*)', 'Bash(node .agents/skills.local/*)', 'Bash(ego-browser:*)', 'Bash(echo:*)', 'Bash(cat:*)', 'Bash(mkdir -p .agents/skills.local:*)', 'Bash(cp .agents/skills/:*)',
   'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',

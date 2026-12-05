@@ -354,7 +354,7 @@ function RunPreview({ req, state, todo }: { req: Request; state: VaultState; tod
     return (
       <div className="app-preview">
         {rows.length > 0 ? <ul>{rows.map((r) => <li key={r}>{r}</li>)}</ul> : <p>지금 다시 확인할 공고나 조사할 회사가 없습니다. 24시간 안에 확인한 공고는 건너뜁니다.</p>}
-        <p className="app-muted">공고 다시 확인은 에이전트 없이 합니다. 에이전트는 바뀐 공고 다시 읽기, 회사 조사, 출퇴근이 있을 때만 띄웁니다.</p>
+        <p className="app-muted">공고 다시 확인과 출퇴근 재기는 에이전트 없이 합니다. 에이전트는 바뀐 공고 다시 읽기와 회사 조사가 있을 때만 띄웁니다.</p>
       </div>
     )
   }
