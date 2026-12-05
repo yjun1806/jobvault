@@ -1,12 +1,12 @@
 // 찾는 조건: 에이전트가 공고를 찾고 적합도를 매길 때 쓰는 입력을 모은 화면.
 // 이 사이트는 이력서를 만들거나 고치는 곳이 아니다. 이력서는 「어느 판을 냈나」 기록과 적합도 재료로만 쓴다.
 // 평소에는 읽기만 하고, 「고치기」를 누른 구역만 입력 칸으로 바뀐다
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PencilSimple, UploadSimple } from '@phosphor-icons/react'
 import { useRunAgent } from '../components/Run.tsx'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 import type { Preferences, Me, VaultState } from '../lib/types.ts'
-import { Section, Meta, Chips } from '../components/ui.tsx'
+import { Section, Chips } from '../components/ui.tsx'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
 import { monthDay } from '../lib/format.ts'
 import { employmentLabel } from '../lib/labels.ts'
@@ -24,46 +24,60 @@ export function Profile({ state }: { state: VaultState }) {
   const close = () => setEditing(null)
 
   return (
-    <div className="app-profile">
+    <>
       <div className="app-head">
         <div className="app-head__text">
-          <h2 className="ui-heading ui-heading--display">찾는 조건</h2>
-          <p>에이전트는 이 조건으로 공고를 고르고 적합도를 매깁니다.</p>
+          <h2 className="ui-heading ui-heading--1">찾는 조건</h2>
         </div>
-        {editing !== 'prefs' ? <EditButton label="조건 고치기" onClick={() => setEditing('prefs')} /> : null}
       </div>
 
+      <Section title="공고 조건" actions={editing !== 'prefs' ? <EditButton label="조건 고치기" onClick={() => setEditing('prefs')} /> : null}>
         {editing === 'prefs'
           ? <PreferencesForm key={preferences?.updatedAt ?? 'new'} prefs={preferences} onSaved={close} onBack={close} backLabel="취소" />
           : <PrefsView prefs={preferences} />}
+      </Section>
 
-        <Section title="지원에 쓰는 이력서" divided actions={<UploadToggle />}>
-          <ResumeList state={state} />
-        </Section>
+      <Section title="나" divided actions={editing !== 'me' ? <EditButton label="고치기" onClick={() => setEditing('me')} /> : null}>
+        {editing === 'me'
+          ? <MeForm key={me?.updatedAt ?? 'new'} me={me} onSaved={close} onBack={close} backLabel="취소" />
+          : <MeView me={me} state={state} />}
+      </Section>
 
-        <Section title="나" divided actions={editing !== 'me' ? <EditButton label="고치기" onClick={() => setEditing('me')} /> : null}>
-          {editing === 'me'
-            ? <MeForm key={me?.updatedAt ?? 'new'} me={me} onSaved={close} onBack={close} backLabel="취소" />
-            : <MeView me={me} state={state} />}
-        </Section>
-    </div>
+      <Section title="지원에 쓰는 이력서" divided actions={<UploadToggle />}>
+        <ResumeList state={state} />
+      </Section>
+    </>
+  )
+}
+
+// 조건 칸: 이름과 값. 값이 없으면 「정하지 않음」
+function Tiles({ items }: { items: [string, ReactNode, boolean?][] }) {
+  return (
+    <dl className="app-tiles">
+      {items.map(([k, v, wide]) => (
+        <div className="app-tile" key={k} data-wide={wide ? 'true' : undefined}>
+          <dt>{k}</dt>
+          <dd>{v === null || v === undefined || v === '' ? <span className="app-muted">정하지 않음</span> : v}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
 function PrefsView({ prefs }: { prefs?: Preferences }) {
   if (!prefs) return <p className="app-muted">아직 조건이 없습니다. 「조건 고치기」로 적어 주세요.</p>
   const r = prefs.experienceRange
-  const years = r.min === r.max ? `${r.min}년` : `${r.min}–${r.max}년`
+  const years = r.min === r.max ? `${r.min}년` : `${r.min}\u2013${r.max}년`
   return (
-    <Meta items={[
+    <Tiles items={[
       ['직무', prefs.roles.join(', ')],
       ['경력 조건', `${years} 공고${r.includeAny ? ', 경력 무관 포함' : ''}`],
-      ['기술', prefs.skills.length ? <Chips items={prefs.skills} /> : null],
-      ['근무 지역', `${prefs.locations.join(', ') || '어디든'}, 원격 ${REMOTE[prefs.remote]}`],
       ['고용 형태', prefs.employmentTypes.map((t) => employmentLabel[t]).join(', ')],
+      ['근무 지역', `${prefs.locations.join(', ') || '어디든'}, 원격 ${REMOTE[prefs.remote]}`],
       ['출퇴근', `${prefs.commute.from}에서 ${prefs.commute.mode === 'car' ? '자동차' : '대중교통'}로 ${prefs.commute.maxMinutes}분 안`],
       ['연봉 하한', prefs.salaryMin !== null ? `${prefs.salaryMin.toLocaleString('ko-KR')}만 원` : '보지 않음'],
-      ['피하고 싶은 것', prefs.avoid.length ? prefs.avoid.join(', ') : null],
+      ['기술', prefs.skills.length ? <Chips items={prefs.skills} /> : null, true],
+      ['피하고 싶은 것', prefs.avoid.length ? prefs.avoid.join(', ') : null, true],
     ]} />
   )
 }
@@ -79,17 +93,17 @@ function MeView({ me, state }: { me?: Me; state: VaultState }) {
   const hasResume = Object.keys(state.resumes).length > 0
   if (!me) return <p className="app-muted">아직 비어 있습니다.</p>
   return (
-    <Meta items={[
+    <Tiles items={[
       ['이름', me.name],
       ['지금', me.stage === 'new' ? '신입' : `${STAGE[me.stage]} ${me.years}년`],
-      ['한 줄 소개', me.headline || null],
-      ['기술', me.skills.length ? <Chips items={me.skills} /> : null],
       ['적합도에 쓰는 이력', (
         <span className="app-profile__line">
           <span>{counts || '아직 없음'}</span>
           {hasResume ? <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => run({ task: 'import-resume' })}>이력서 다시 읽기</button> : null}
         </span>
       )],
+      ['한 줄 소개', me.headline || null, true],
+      ['기술', me.skills.length ? <Chips items={me.skills} /> : null, true],
     ]} />
   )
 }

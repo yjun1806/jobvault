@@ -94,12 +94,12 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
             {best.length === 0 ? <p className="app-muted">분류 전 공고가 없습니다.</p> : (
               <div className="app-tablebox">
                 <table className="ui-table">
-                  <thead><tr><th scope="col">공고</th><th scope="col">출처</th><th scope="col">적합도</th></tr></thead>
+                  <thead><tr><th scope="col">공고</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th></tr></thead>
                   <tbody>
                     {best.map((j) => (
                       <tr key={j.id} className="app-row" onClick={() => { window.location.hash = href('jobs', j.id) }}>
                         <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title} <JobFlags job={j} /></span><span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span></a></td>
-                        <td><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
+                        <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
                         <td><Fit score={j.fit?.score} /></td>
                       </tr>
                     ))}

@@ -170,9 +170,6 @@
     .app-wide-only { display: none; }
   }
   /* 찾는 조건 화면: 읽는 화면이라 한 줄로, 줄 길이를 짧게 */
-  .app-profile { display: flex; flex-direction: column; gap: var(--space-32); max-width: 880px; }
-  .app-profile > .app-head { justify-content: space-between; }
-  .app-profile .ui-metadata { --_key-width: 9em; }
   .app-profile__line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
   .app-resumes { margin: 0; padding: 0; list-style: none; }
   .app-resumes__row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 120px 56px; align-items: center; gap: var(--space-16); padding: var(--space-10) 0; border-top: 1px solid var(--border); font: 400 14px/20px var(--font-sans); }
@@ -422,4 +419,17 @@
   .app-stack { display: flex; flex-direction: column; gap: var(--space-24); }
   .app-commute__body--map { grid-template-columns: minmax(0, 1fr); }
   .app-read .app-dlist, .app-stack .app-dlist { max-width: 46em; }
+  /* 찾는 조건: 조건 하나가 칸 하나 */
+  .app-tiles { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+  @media (max-width: 900px) { .app-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .app-tiles { grid-template-columns: minmax(0, 1fr); } }
+  .app-tile { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); min-width: 0; }
+  .app-tile[data-wide] { grid-column: 1 / -1; }
+  .app-tile dt { font: 500 12px/16px var(--font-sans); color: var(--text-3); }
+  .app-tile dd { margin: 0; font: 500 15px/22px var(--font-sans); color: var(--text); overflow-wrap: anywhere; }
+  /* 좁은 화면: 위 메뉴는 이름을 줄이고, 목록 표는 출처 칸을 숨긴다 */
+  @media (max-width: 800px) {
+    .app-side .app-brand__name { display: none; }
+    .app-hide-narrow { display: none; }
+  }
 }
