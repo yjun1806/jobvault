@@ -11,7 +11,7 @@ import { verdictLabel, verdictTone } from '../lib/labels.ts'
 import { useRunAgent } from '../components/Run.tsx'
 import { useSkills } from './Sources.tsx'
 import { Commute } from '../components/CommuteLazy.tsx'
-import { stationAccess } from '../lib/access.ts'
+import { stationAccess, routeText } from '../lib/access.ts'
 
 type Sort = 'jobs' | 'name' | 'commute'
 
@@ -127,7 +127,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
       <div className="ui-drawer__body app-dbody">
         <DecisionStrip label="회사 판단" cells={[
           cell('성장성', v.growth), cell('평판', v.reputation), cell('복지', v.benefits),
-          c.commute ? { k: '출퇴근', v: c.commute.minutes, unit: '분', tone: limit !== null && c.commute.minutes > limit ? 'warn' : 'none', sub: stationAccess(c) ?? c.commute.route } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
+          c.commute ? { k: '출퇴근', v: c.commute.minutes, unit: '분', tone: limit !== null && c.commute.minutes > limit ? 'warn' : 'none', sub: stationAccess(c) ?? routeText(c.commute.route) } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
         ]} />
 
         <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
@@ -149,7 +149,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
         </DSection>
 
         {c.pros.length + c.cons.length > 0 ? (
-          <div className="app-pair">
+          <div className={c.pros.length && c.cons.length && Math.max(c.pros.length, c.cons.length) <= Math.min(c.pros.length, c.cons.length) * 1.6 + 1 ? 'app-pair' : 'app-stack'}>
             <DSection title="자주 나오는 장점">{c.pros.length ? <ul className="app-dlist">{c.pros.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="app-muted">없습니다.</p>}</DSection>
             <DSection title="자주 나오는 단점">{c.cons.length ? <ul className="app-dlist">{c.cons.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="app-muted">없습니다.</p>}</DSection>
           </div>

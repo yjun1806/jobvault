@@ -12,7 +12,7 @@ import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
 import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
 import { Commute } from '../components/CommuteLazy.tsx'
-import { placeLine, stationAccess } from '../lib/access.ts'
+import { placeLine, stationAccess, routeText } from '../lib/access.ts'
 
 type Filter = 'new' | 'interested' | 'later' | 'skipped' | 'all'
 type Sort = 'fit' | 'due' | 'recent'
@@ -118,6 +118,11 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   )
 }
 
+// 두 목록을 나란히 둘지: 길이가 비슷할 때만. 많이 다르면 짧은 쪽 아래가 비어 보여서 위아래로 쌓는다
+function sideBySide(a: number, b: number): boolean {
+  return a > 0 && b > 0 && Math.max(a, b) <= Math.min(a, b) * 1.6 + 1
+}
+
 // 공고 상세. 맨 위는 「지원할까?」에 답하는 판단 띠(적합도, 마감, 출퇴근, 회사 평판),
 // 그 아래로 판단 근거, 하는 일, 자격, 회사를 읽는 차례로 둔다. 분류와 지원은 머리에 있어 어디서든 누른다
 export function JobDrawer({ job, state, onClose, level }: { job: Job; state: VaultState; onClose: () => void; level?: number }) {
@@ -166,7 +171,7 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
           job.deadline.date
             ? { k: '마감', v: soon !== null && soon < 0 ? '지남' : soon === 0 ? '오늘' : `${soon}`, unit: soon !== null && soon > 0 ? '일 남음' : undefined, tone: soon !== null && soon <= 7 ? 'warn' : 'none', sub: monthDay(job.deadline.date) }
             : { k: '마감', v: job.deadline.rolling ? '상시' : '—', sub: job.deadline.rolling ? '채용 시 마감' : '적혀 있지 않음' },
-          cm ? { k: '출퇴근', v: cm.minutes, unit: '분', tone: limit !== null && cm.minutes > limit ? 'warn' : 'none', sub: stationAccess(company) ?? cm.route } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
+          cm ? { k: '출퇴근', v: cm.minutes, unit: '분', tone: limit !== null && cm.minutes > limit ? 'warn' : 'none', sub: stationAccess(company) ?? routeText(cm.route) } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
           rep && rep.value !== 'unknown' ? { k: '회사 평판', v: verdictLabel[rep.value], tone: rep.value === 'good' ? 'good' : rep.value === 'weak' ? 'bad' : 'none', sub: rep.why } : { k: '회사 평판', v: '—', sub: company?.researchedAt ? '정보 없음' : '아직 조사 전' },
         ]} />
         {job.fit && (job.fit.reasons.length > 0 || job.fit.gaps.length > 0) ? (
@@ -185,7 +190,7 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
               : <ul className="app-dlist">{job.duties.map((r) => <li key={r}>{r}</li>)}</ul>}
           </DSection>
           {job.requirements.length > 0 || job.preferred.length > 0 ? (
-            <div className="app-pair">
+            <div className={sideBySide(job.requirements.length, job.preferred.length) ? 'app-pair' : 'app-stack'}>
               <DSection title="자격 요건">{job.requirements.length ? <ul className="app-dlist">{job.requirements.map((r) => <li key={r}>{r}</li>)}</ul> : <p className="app-muted">적혀 있지 않습니다.</p>}</DSection>
               <DSection title="우대 사항">{job.preferred.length ? <ul className="app-dlist">{job.preferred.map((r) => <li key={r}>{r}</li>)}</ul> : <p className="app-muted">적혀 있지 않습니다.</p>}</DSection>
             </div>
@@ -205,7 +210,7 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
                 <span key={k} title={v.why || undefined}>{k} <Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge></span>
               ))}
             </div>
-            <Commute company={company} state={state} compact />
+            <Commute company={company} state={state} />
           </section>
         ) : null}
 

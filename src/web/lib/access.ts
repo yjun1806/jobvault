@@ -16,3 +16,8 @@ export function placeLine(text: string, c: Company | undefined): string {
   if (!text) return near ?? ''
   return near ? `${text}(${near})` : text
 }
+
+// 저장된 경로 글(「공항지하철 27분, 도보 0분, 9호선지하철 33분」)을 읽기 좋게: 「공항철도 27분, 9호선 33분, 도보 14분」
+export function routeText(route: string): string {
+  return route.split(/,\s*/).filter((x) => !/^도보 0분$/.test(x.trim())).map((x) => x.replace(/^공항지하철/, '공항철도').replace(/지하철(?=\s)/, '')).join(', ')
+}

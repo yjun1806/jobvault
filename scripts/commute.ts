@@ -15,7 +15,7 @@ import { stepRun, upsertCompany, patchSingle } from '../src/core/ops.ts'
 import { computeTodo } from '../src/core/todo.ts'
 
 const ROOT = process.cwd()
-const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' } } })
+const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, reshape: { type: 'boolean' } } })
 const root = dataRoot()
 const runId = values.run ?? null
 const say = (line: string) => process.stderr.write(`commute  ${line}\n`)
@@ -32,6 +32,26 @@ if (!prefs?.commute?.from) {
 }
 const from = prefs.commute.from
 const mode = prefs.commute.mode ?? 'transit'
+
+// --reshape: 길찾기는 다시 하지 않고, 저장된 구간으로 선로와 걷는 길 모양만 다시 그린다(좌표가 빈 역도 다시 찾는다)
+if (values.reshape) {
+  const { readdirSync } = await import('node:fs')
+  const { shapeLegs } = await import('../.agents/skills/commute/scripts/route-shape.ts')
+  const fromCoords = (prefs.commute.fromCoords as { lat: number; lng: number } | null) ?? null
+  const files = readdirSync(abs(root, 'companies')).filter((f) => f.endsWith('.json'))
+  let n = 0
+  for (const f of files) {
+    const c = JSON.parse(readFileSync(abs(root, `companies/${f}`), 'utf8')) as { id: string; name: string; address: { coords: { lat: number; lng: number } | null }; commute: { legs: Parameters<typeof shapeLegs>[0] } | null }
+    if (values.ids && !values.ids.split(',').includes(c.id)) continue
+    if (!c.commute?.legs.length) continue
+    say(`${c.name} 모양 다시 그리기`)
+    const legs = await shapeLegs(c.commute.legs, fromCoords, c.address.coords)
+    upsertCompany(root, { id: c.id, name: c.name, commute: { ...c.commute, legs } }, 'system')
+    n++
+  }
+  console.log(JSON.stringify({ ok: true, reshaped: n }))
+  process.exit(0)
+}
 
 const ids = values.ids ? values.ids.split(',').map((x) => x.trim()).filter(Boolean) : null
 const targets = ids

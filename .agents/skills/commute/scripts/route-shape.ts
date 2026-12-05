@@ -175,10 +175,34 @@ async function bestExit(station: Stop, next: LngLat): Promise<Stop | null> {
   return { name: /^\d+(-\d+)?$/.test(best.ref) ? `${station.name} ${best.ref}번 출구` : `${station.name} 출구`, coords: best.at }
 }
 
+// 네이버 검색으로 좌표를 못 얻은 역: OpenStreetMap에서 같은 이름의 역 가운데 힌트 지점에 가장 가까운 것
+async function stationCoords(name: string, near: LngLat): Promise<LngLat | null> {
+  const core = name.replace(/역$/, '').replace(/[.*+?^${}()|[\]\\"]/g, '')
+  if (!core) return null
+  const data = await overpass<{ elements: { lat?: number; lon?: number; center?: { lat: number; lon: number } }[] }>(
+    `[out:json][timeout:40];nwr["railway"~"^(station|halt)$"]["name"~"^${core}(역)?$"](around:40000,${near.lat.toFixed(4)},${near.lng.toFixed(4)});out center;`)
+  const pts = (data?.elements ?? []).map((e) => (e.lat !== undefined && e.lon !== undefined ? { lat: e.lat, lng: e.lon } : e.center ? { lat: e.center.lat, lng: e.center.lon } : null)).filter(Boolean) as LngLat[]
+  if (pts.length === 0) return null
+  return pts.reduce((x, y) => (dist(y, near) < dist(x, near) ? y : x))
+}
+
 // 구간마다 path(지도에 그릴 [경도, 위도] 목록)를 채운다. 마지막 하차 역에는 회사 쪽 출구(exit)를 붙인다
 export async function shapeLegs(legs: Leg[], from: LngLat | null, to: LngLat | null): Promise<Leg[]> {
-  const out: Leg[] = legs.map((l) => ({ ...l, path: [], exit: l.exit ?? null }))
+  const out: Leg[] = legs.map((l) => ({ ...l, board: l.board ? { ...l.board } : null, alight: l.alight ? { ...l.alight } : null, path: [], exit: l.exit ?? null }))
   const rides = out.filter((l) => l.mode !== 'walk')
+  // 좌표가 빈 역은 이름으로 찾는다. 힌트는 같은 구간의 다른 역, 없으면 회사나 집
+  for (const l of rides) {
+    if (l.mode !== 'subway') continue
+    for (const end of ['board', 'alight'] as const) {
+      const st = l[end]
+      if (!st || st.coords) continue
+      const hint = (end === 'board' ? l.alight?.coords : l.board?.coords) ?? to ?? from
+      if (!hint) continue
+      const at = await stationCoords(st.name, hint)
+      if (at) { st.coords = at; for (const o of rides) for (const e of ['board', 'alight'] as const) if (o[e]?.name === st.name && !o[e]!.coords) o[e]!.coords = at }
+      else say(`${st.name} 좌표를 찾지 못했습니다`)
+    }
+  }
   // 탈 것: 지하철은 선로, 버스는 곧은 선(버스 노선 모양은 다루지 않는다)
   for (const l of rides) {
     const a = l.board?.coords, b = l.alight?.coords

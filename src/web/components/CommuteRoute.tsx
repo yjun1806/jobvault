@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { PersonSimpleWalk, ArrowSquareOut, House, Buildings } from '@phosphor-icons/react'
 import type { Company } from '../lib/types.ts'
+import { routeText } from '../lib/access.ts'
 
 maplibregl.setWorkerUrl(workerUrl)
 const STYLE = 'https://tiles.openfreemap.org/styles/liberty'
@@ -28,11 +29,14 @@ export function lineColor(leg: Leg): string {
   if (leg.mode === 'bus') return '#3D5BAB'
   return LINE_COLOR.find(([re]) => re.test(leg.line ?? ''))?.[1] ?? '#55606e'
 }
-const legName = (l: Leg) => (l.mode === 'walk' ? '도보' : l.mode === 'bus' ? `${l.line ?? ''}번 버스` : l.line ?? '열차')
+const lineName = (line: string | null) => (line === '공항' ? '공항철도' : line === '신분당' || line === '수인분당' || line === '경의중앙' ? `${line}선` : line)
+const legName = (l: Leg) => (l.mode === 'walk' ? '도보' : l.mode === 'bus' ? `${l.line ?? ''}번 버스` : lineName(l.line) ?? '열차')
 
-export default function CommuteRoute({ commute, home, to, toLabel, compact }: { commute: Commute; home: LngLat | null; to: LngLat | null; toLabel?: string | null; compact?: boolean }) {
+export default function CommuteRoute({ commute: raw, home, to, toLabel }: { commute: Commute; home: LngLat | null; to: LngLat | null; toLabel?: string | null }) {
+  // 0분 걷기(같은 역 안에서 갈아타기)는 보이지 않는다
+  const commute = { ...raw, legs: raw.legs.filter((l) => !(l.mode === 'walk' && l.minutes === 0)) }
   return (
-    <div className={`app-commute${compact ? ' app-commute--compact' : ''}`}>
+    <div className="app-commute">
       <div className="app-commute__head">
         <span className="app-commute__basis">{commute.from}에서 {commute.mode === 'car' ? '자동차' : '대중교통'}으로 {commute.minutes}분, {commute.basis || '잰 때 기준'}</span>
         <span className="app-commute__links">
@@ -40,8 +44,8 @@ export default function CommuteRoute({ commute, home, to, toLabel, compact }: { 
           {toLabel ? <a href={`https://map.kakao.com/?sName=${encodeURIComponent(commute.from)}&eName=${encodeURIComponent(toLabel)}`} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />카카오맵 길찾기</a> : null}
         </span>
       </div>
-      {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{commute.route}</p>}
-      <div className="app-commute__body">
+      {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{routeText(commute.route)}. 길찾기 경로는 아직 그리지 못했습니다. 다음 「공고 업데이트」 때 다시 잽니다.</p>}
+      <div className={`app-commute__body${commute.legs.length > 0 ? '' : ' app-commute__body--map'}`}>
         <RouteMap legs={commute.legs} home={home} to={to} fromLabel={commute.from} />
         {commute.legs.length > 0 ? <Steps legs={commute.legs} from={commute.from} /> : null}
       </div>
@@ -56,7 +60,7 @@ function LegBar({ legs, total }: { legs: Leg[]; total: number }) {
     <div className="app-legbar" role="img" aria-label={legs.map((l) => `${legName(l)} ${l.minutes}분`).join(', ')}>
       {legs.map((l, i) => (
         <span key={i} className={`app-legbar__seg${l.mode === 'walk' ? ' app-legbar__seg--walk' : ''}`} style={{ flexGrow: Math.max(l.minutes, 1) / sum, ['--_c' as string]: lineColor(l) }}>
-          {l.mode === 'walk' ? <PersonSimpleWalk size={12} aria-hidden /> : <span>{l.mode === 'bus' ? l.line : l.line?.replace(/호선$/, '')}</span>}
+          {l.mode === 'walk' ? <PersonSimpleWalk size={12} aria-hidden /> : <span>{l.mode === 'bus' ? l.line : lineName(l.line)}</span>}
           <b>{l.minutes}분</b>
         </span>
       ))}
@@ -216,7 +220,6 @@ function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | n
         <button type="button" aria-pressed={view === 'all'} onClick={() => show('all')}>전체 경로 보기</button>
         <button type="button" aria-pressed={view === 'near'} onClick={() => show('near')} disabled={!to}>회사 근처 보기</button>
       </div>
-      {legs.length === 0 ? <p className="app-commute__failed app-commute__nolegs">경로는 아직 그리지 못했습니다. 다음 「공고 업데이트」 때 길찾기 경로를 다시 잽니다.</p> : null}
       {failed ? <p className="app-commute__failed">지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p> : null}
     </div>
   )
