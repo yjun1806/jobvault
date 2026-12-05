@@ -203,7 +203,7 @@ export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤
             <input className="ui-selectable-card__input" type="radio" name="run-agent" value={a.id} checked={agent === a.id} disabled={!a.ready} onChange={() => onPick(a.id)} />
             <span className="ui-selectable-card__body">
               <span className="ui-selectable-card__head">{a.label} <Badge tone={tone}>{text}</Badge></span>
-              <span className="ui-selectable-card__desc">{[a.version ? `버전 ${a.version}` : null, a.ready && a.plan ? `요금제 ${a.plan}` : null, a.ready ? null : a.note].filter(Boolean).join('. ')}</span>
+              <span className="ui-selectable-card__desc">{[a.version ? `버전 ${a.version}` : null, a.ready ? null : a.note].filter(Boolean).join('. ')}</span>
             </span>
             <span className="ui-selectable-card__mark" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
           </label>

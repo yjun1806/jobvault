@@ -31,7 +31,7 @@ export function subscriptionEnv(extra: Record<string, string>): NodeJS.ProcessEn
   return env
 }
 
-// 로그인 정보의 요금제 값(max, ultra, plus …)을 화면에 보일 이름으로. 값이 새로 생겨도 그대로 보인다
+// 로그인 정보의 요금제 값. CLI가 예전 이름을 줄 수 있어서(Ultra인데 max) 화면에는 보이지 않고, Codex 무료 계정을 거르는 데만 쓴다
 function planName(raw: string | null | undefined): string | null {
   if (!raw) return null
   return raw.split(/[_\s-]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
