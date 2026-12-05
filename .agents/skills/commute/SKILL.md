@@ -15,7 +15,8 @@ jobvault:
 
 - 출발지: `data/profile/preferences.json`의 `commute.from`(역 이름 수준), 이동 수단은 `commute.mode`(transit 또는 car).
 - 도착지: `data/companies/<id>.json`의 `address.text`. 비어 있으면 회사 조사에서 주소부터 채운다.
-- 다시 재는 때: `commute`가 비었거나, `commute.legs`가 비었거나 구간에 `path`가 하나도 없거나(경로 모양을 남기기 전에 잰 것), 출발지(`commute.from`)가 지금 설정과 다르거나, 주소가 바뀌었을 때만. 그 밖에는 건너뛴다.
+- 다시 재는 때: `commute`가 비었거나, 출발지(`commute.from`)가 지금 설정과 다르거나, 주소가 바뀌었을 때만. 그 밖에는 건너뛴다.
+- 기본은 시간만 잰다. 실제 선로와 걷는 길 모양(`--detail`)은 사용자가 회사 화면에서 「경로 그리기」를 누를 때만 그린다.
 
 ## 재는 방법
 

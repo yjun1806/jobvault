@@ -9,6 +9,7 @@ import { readRunLog } from './runlog.ts'
 import { parseCareerInput, checkCareerSite } from './careers.ts'
 import { computeTodo } from '../core/todo.ts'
 import { siteIcon } from './icons.ts'
+import { measureCommuteDetail, measuringCompanies } from './commute.ts'
 import { startResearch, detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
@@ -138,6 +139,14 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     ops.removeWatch(root, c.req.param('name'), BY)
     return c.json({ ok: true })
   })
+
+  // 출퇴근 경로 그리기(실제 선로와 걷는 길). 시간만 잰 회사에 사용자가 누를 때만
+  app.post('/api/companies/:id/commute', (c) => {
+    const id = c.req.param('id')
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !existsSync(abs(root, `companies/${id}.json`))) return c.json({ ok: false, message: '회사를 찾지 못했습니다' }, 404)
+    return c.json({ ok: true, ...measureCommuteDetail(root, repoRoot, id) })
+  })
+  app.get('/api/commute/measuring', (c) => c.json(measuringCompanies()))
 
   app.get('/api/skills', (c) => c.json(listSkills(repoRoot).map(({ dir: _d, ...rest }) => rest)))
 

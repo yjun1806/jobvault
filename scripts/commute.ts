@@ -1,10 +1,11 @@
 // 출퇴근 재기의 기계 단계. 에이전트 없이 ego lite로 네이버 지도 길찾기를 읽고(.agents/skills/commute/scripts/naver-route.ts),
 // 실제 선로와 걷는 길 모양까지 붙여(route-shape.ts) 회사 파일에 쓴다.
 //
-//   node scripts/commute.ts --run RUN-… [--ids 회사id,회사id]
+//   node scripts/commute.ts --run RUN-… [--ids 회사id,회사id] [--detail]
 //
-// 대상(--ids 가 없을 때): 공고 업데이트의 할 일 목록(jv todo update-jobs)의 commute. 주소는 있는데 시간이 없거나,
-// 경로 모양을 남기기 전에 쟀거나, 출발지가 바뀐 회사
+// 기본은 시간만 빠르게 잰다(공고 업데이트). --detail 은 실제 선로와 걷는 길까지 그린다(회사 화면의 「경로 그리기」 버튼)
+//
+// 대상(--ids 가 없을 때): 공고 업데이트의 할 일 목록(jv todo update-jobs)의 commute. 주소는 있는데 시간이 없거나 출발지가 바뀐 회사
 // 결과(표준 출력 한 줄 JSON): {"ok":true,"measured":[{"id":"…","minutes":52}],"failed":[{"id":"…","message":"…"}]}
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { stepRun, upsertCompany, patchSingle } from '../src/core/ops.ts'
 import { computeTodo } from '../src/core/todo.ts'
 
 const ROOT = process.cwd()
-const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, reshape: { type: 'boolean' } } })
+const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, reshape: { type: 'boolean' }, detail: { type: 'boolean' } } })
 const root = dataRoot()
 const runId = values.run ?? null
 const say = (line: string) => process.stderr.write(`commute  ${line}\n`)
@@ -77,7 +78,7 @@ const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 for (const [i, t] of targets.entries()) {
   progress(`${targets.length}곳 중 ${i + 1}번째: ${t.name}`)
   say(`[${i + 1}/${targets.length}] ${t.name}`)
-  const r = spawnSync(process.execPath, [script(), '--from', from, '--to', t.address, '--mode', mode], { cwd: ROOT, encoding: 'utf8', timeout: 8 * 60_000, maxBuffer: 16 * 1024 * 1024 })
+  const r = spawnSync(process.execPath, [script(), '--from', from, '--to', t.address, '--mode', mode, ...(values.detail ? ['--detail'] : [])], { cwd: ROOT, encoding: 'utf8', timeout: 8 * 60_000, maxBuffer: 16 * 1024 * 1024 })
   const last = `${r.stdout ?? ''}`.trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? ''
   let res: Record<string, unknown> | null = null
   try { res = JSON.parse(last) as Record<string, unknown> } catch { /* 아래에서 실패로 */ }

@@ -1,7 +1,7 @@
 // 출퇴근 경로: 지도(집, 타고 내리는 역, 회사 핀과 구간 선)와 구간별 길 안내.
 // 경로는 commute 스킬이 네이버 지도 길찾기의 「최적」 경로에서 읽은 것. 지도 바탕은 OpenFreeMap(무료, 키 없음)
 // 지도 라이브러리가 커서 이 파일은 서랍을 열 때만 따로 불러온다(CommuteLazy.tsx)
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
@@ -32,7 +32,7 @@ export function lineColor(leg: Leg): string {
 const lineName = (line: string | null) => (line === '공항' ? '공항철도' : line === '신분당' || line === '수인분당' || line === '경의중앙' ? `${line}선` : line)
 const legName = (l: Leg) => (l.mode === 'walk' ? '도보' : l.mode === 'bus' ? `${l.line ?? ''}번 버스` : lineName(l.line) ?? '열차')
 
-export default function CommuteRoute({ commute: raw, home, to, toLabel }: { commute: Commute; home: LngLat | null; to: LngLat | null; toLabel?: string | null }) {
+export default function CommuteRoute({ commute: raw, home, to, toLabel, action }: { commute: Commute; home: LngLat | null; to: LngLat | null; toLabel?: string | null; action?: ReactNode }) {
   // 0분 걷기(같은 역 안에서 갈아타기)는 보이지 않는다
   const commute = { ...raw, legs: raw.legs.filter((l) => !(l.mode === 'walk' && l.minutes === 0)) }
   return (
@@ -40,11 +40,12 @@ export default function CommuteRoute({ commute: raw, home, to, toLabel }: { comm
       <div className="app-commute__head">
         <span className="app-commute__basis">{commute.from}에서 {commute.mode === 'car' ? '자동차' : '대중교통'}으로 {commute.minutes}분, {commute.basis || '잰 때 기준'}</span>
         <span className="app-commute__links">
+          {action}
           {commute.url ? <a href={commute.url} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />네이버 지도 길찾기</a> : null}
           {toLabel ? <a href={`https://map.kakao.com/?sName=${encodeURIComponent(commute.from)}&eName=${encodeURIComponent(toLabel)}`} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />카카오맵 길찾기</a> : null}
         </span>
       </div>
-      {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{routeText(commute.route)}. 길찾기 경로는 아직 그리지 못했습니다. 다음 「공고 업데이트」 때 다시 잽니다.</p>}
+      {commute.legs.length > 0 ? <LegBar legs={commute.legs} total={commute.minutes} /> : <p className="app-dnote">{routeText(commute.route)}</p>}
       <div className={`app-commute__body${commute.legs.length > 0 ? '' : ' app-commute__body--map'}`}>
         <RouteMap legs={commute.legs} home={home} to={to} fromLabel={commute.from} />
         {commute.legs.length > 0 ? <Steps legs={commute.legs} from={commute.from} /> : null}

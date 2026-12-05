@@ -1,6 +1,8 @@
 // 네이버 지도 길찾기로 출퇴근 시간을 잰다. 로그인 없이 된다. ego lite(ego-browser)가 필요하다.
 //
-//   node .agents/skills/commute/scripts/naver-route.ts --from "합정역" --to "서울 강남구 역삼로3길 11" [--mode transit|car]
+//   node .agents/skills/commute/scripts/naver-route.ts --from "합정역" --to "서울 강남구 역삼로3길 11" [--mode transit|car] [--detail]
+//
+// 기본은 시간과 구간(노선, 타고 내리는 역 이름)만 빠르게 읽는다. --detail 을 주면 역 좌표를 찾고 실제 선로와 걷는 길 모양까지 그린다(회사 화면의 「경로 그리기」)
 //
 // 결과(표준 출력 한 줄 JSON):
 //   성공: {"ok":true,"minutes":45,"route":"2호선지하철 36분, 도보 8분","fromLabel":"…","toLabel":"…","mode":"transit","url":"…",
@@ -15,7 +17,7 @@ import { parseArgs } from 'node:util'
 import { shapeLegs } from './route-shape.ts'
 
 const { values } = parseArgs({
-  options: { from: { type: 'string' }, to: { type: 'string' }, mode: { type: 'string', default: 'transit' } },
+  options: { from: { type: 'string' }, to: { type: 'string' }, mode: { type: 'string', default: 'transit' }, detail: { type: 'boolean' } },
 })
 if (!values.from || !values.to) {
   console.log(JSON.stringify({ ok: false, step: 'args', message: '--from 과 --to 가 필요합니다' }))
@@ -24,7 +26,7 @@ if (!values.from || !values.to) {
 const mode = values.mode === 'car' ? 'car' : 'transit'
 
 // ego-browser 스크립트는 바깥 변수와 환경을 못 읽는다. 입력을 JSON으로 박아 넣는다
-const input = JSON.stringify({ from: values.from, to: values.to, mode })
+const input = JSON.stringify({ from: values.from, to: values.to, mode, detail: Boolean(values.detail) })
 
 const script = `
 const IN = ${input};
@@ -106,7 +108,7 @@ else {
       // 역과 정류장 좌표: 이름을 지도에서 검색해 「도착」으로 고른 위치 값을 쓴다
       const names = [...new Set(legs.flatMap((l) => [l.board, l.alight]).filter(Boolean))];
       const tokens = {};
-      for (const name of names.slice(0, 8)) {
+      for (const name of IN.detail ? names.slice(0, 8) : []) {
         const r = await pick(name, "도착");
         if (!r.error) tokens[name] = r.token;
       }
@@ -146,6 +148,7 @@ const stop = (name: string | null) => (name ? { name, coords: coords(stopTokens?
 const fromCoords = coords(fromToken)
 const toCoords = coords(toToken)
 // 지도에 그릴 선: 지하철은 실제 선로, 걷기는 실제 걷는 길(route-shape.ts). 실패해도 시간과 역은 그대로 낸다
-const outLegs = result.ok ? await shapeLegs((legs ?? []).map((l) => ({ ...l, board: stop(l.board), alight: stop(l.alight) })), fromCoords, toCoords) : []
+const plain = (legs ?? []).map((l) => ({ ...l, board: stop(l.board), alight: stop(l.alight), exit: null, path: [] as [number, number][] }))
+const outLegs = !result.ok ? [] : values.detail ? await shapeLegs(plain, fromCoords, toCoords) : plain
 console.log(JSON.stringify(result.ok ? { ...rest, legs: outLegs, fromCoords, toCoords } : rest))
 process.exit(result.ok ? 0 : 1)
