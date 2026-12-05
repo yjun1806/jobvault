@@ -11,7 +11,7 @@ import { ResumeUploadBox } from './ProfileParts.tsx'
 
 const STEPS = [
   ['에이전트', 'Claude Code, Codex 확인'],
-  ['이력서', '올리면 바로 읽습니다'],
+  ['이력서', '선택, 없으면 건너뜀'],
   ['나에 대해', '이름과 지금 상황'],
   ['찾는 공고', '직무, 경력, 지역'],
   ['조사할 곳', '사이트 고르기'],
@@ -95,10 +95,10 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
           {step === 1 ? (
             <>
               <Head
-                title="이력서가 있으면 먼저 올려 주세요"
+                title="이력서가 있으면 올려 주세요"
                 text={chosen
-                  ? `올리면 ${chosen.label}가 바로 읽고 이름, 경력, 기술, 프로젝트를 채웁니다. 다음 단계에서는 맞는지만 보면 됩니다.`
-                  : '에이전트가 없어서 지금은 파일만 보관합니다. 나중에 내 프로필에서 읽게 할 수 있습니다.'} />
+                  ? `올리면 ${chosen.label}가 바로 읽고 이름, 경력, 기술, 프로젝트를 채웁니다. 아직 없으면 건너뛰고 다음 단계에서 직접 적으면 됩니다. 이력서는 나중에 내 프로필에서 올려도 됩니다.`
+                  : '아직 없으면 건너뛰어도 됩니다. 에이전트가 없어서 지금 올리면 파일만 보관하고, 나중에 내 프로필에서 읽게 할 수 있습니다.'} />
               {run ? <AnalyzeStatus status={run.status} errors={run.errors} /> : (
                 <ResumeUploadBox firstTime submitLabel={chosen ? '올리고 읽기' : '올리기'} onUploaded={() => { if (chosen) analyze() }} />
               )}
@@ -106,7 +106,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
                 <button type="button" className="ui-btn ui-btn--secondary" onClick={prev}>이전</button>
                 <SaveStatus state={save.state} />
                 <span style={{ flex: 1 }} />
-                <button type="button" className="ui-btn ui-btn--primary" disabled={analyzing} onClick={next}>{analyzing ? '읽는 중입니다' : run ? '다음' : '이력서 없이 다음'}</button>
+                <button type="button" className={`ui-btn ${run ? 'ui-btn--primary' : 'ui-btn--secondary'}`} disabled={analyzing} onClick={next}>{analyzing ? '읽는 중입니다' : run ? '다음' : '건너뛰기'}</button>
               </div>
             </>
           ) : null}
