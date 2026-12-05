@@ -1,23 +1,28 @@
 // 공고 수집기: 사이트 스킬의 목록 스크립트 → 이미 본 공고 거르기 → 상세 스크립트를 에이전트 없이 차례로 돌린다.
-// 읽은 상세는 data/inbox/<실행 id>/ 에 그대로 쌓는다. 에이전트는 이것을 보고 조건 판단, 요약, 적합도만 한다.
+// 읽은 상세는 대기열 data/inbox/<스킬>-<공고 번호>.json 에 쌓는다. 에이전트는 이것을 보고 조건 판단, 요약, 적합도만 한다.
+// 대기열은 실행과 묶이지 않아서, 실행이 멈춰도 남았다가 다음 실행이 이어서 판단한다.
 // 모든 사이트는 ego lite로 읽는다(각 스킬의 scripts/list.ts, detail.ts).
 //
-//   node scripts/collect.ts --skill source-wanted --run RUN-20261205-140051 [--limit 30] [--sort latest|popular] -- <목록 스크립트 인자...>
-//   예) node scripts/collect.ts --skill source-wanted --run RUN-… --limit 30 -- --category 669,873 --years-min 0 --years-max 5 --locations seoul.all
+//   node scripts/collect.ts --skill source-wanted [--run RUN-…] [--limit 30] [--sort latest|popular] [-- <목록 스크립트 인자...>]
+//   --limit 은 「새로 읽을 공고 수」다. 목록은 최대 50건 읽고, 이미 본 것을 거른 뒤 앞에서부터 이만큼 상세를 연다.
+//   목록 스크립트 인자를 주지 않으면 data/sources.json 에 저장된 검색 인자(jv source query)를 쓴다.
+//   저장된 인자가 없거나 찾는 조건이 바뀌었으면 {"ok":false,"step":"query"} 로 끝난다(종료 코드 2). 에이전트가 jv source query 로 다시 정한다.
 //
 // 결과(표준 출력 한 줄 JSON):
-//   {"ok":true,"skill":"source-wanted","site":"원티드","sort":"latest","listed":30,"known":{"inJobvault":20,"skipped":2},
-//    "read":8,"failed":[{"url":"…","step":"read-detail","message":"…"}],"inbox":"data/inbox/RUN-…","files":["source-wanted-401988.json",…]}
+//   {"ok":true,"skill":"source-wanted","site":"원티드","sort":"latest","listed":50,"known":{"inJobvault":20,"queued":0,"skipped":2},
+//    "read":8,"failed":[{"url":"…","step":"read-detail","message":"…"}],"files":["inbox/source-wanted-401988.json",…]}
 //   실패: {"ok":false,"step":"list","message":"…"}  종료 코드 1
 // 진행 상황은 표준 오류로 한 줄씩 낸다.
 //
 // 스크립트를 고친 판이 .agents/skills.local/<스킬>/scripts/ 에 있으면 그쪽을 쓴다.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createHash } from 'node:crypto'
-import { dataRoot, nowIso } from '../src/core/store.ts'
+import { dataRoot, nowIso, abs } from '../src/core/store.ts'
+import { writeInbox } from '../src/core/inbox.ts'
+import { currentPrefsKey } from '../src/core/prefsKey.ts'
 import { filterSeen } from '../src/core/seen.ts'
 import { stepRun } from '../src/core/ops.ts'
 import { listSkills } from '../src/core/skills.ts'
@@ -44,8 +49,8 @@ const fail = (step: string, message: string): never => {
 const say = (line: string) => process.stderr.write(`collect  ${line}\n`)
 
 const skillName = values.skill ?? fail('args', '--skill 이 필요합니다')
-const runId = values.run ?? fail('args', '--run(실행 id)이 필요합니다. 대화로 시작했으면 jv run start 로 먼저 만듭니다')
-if (!/^RUN-\d{8}-\d{6}(-\d+)?$/.test(runId)) fail('args', `실행 id 꼴이 아닙니다: ${runId}`)
+const runId = values.run ?? null
+if (runId && !/^RUN-\d{8}-\d{6}(-\d+)?$/.test(runId)) fail('args', `실행 id 꼴이 아닙니다: ${runId}`)
 const limit = Math.min(Math.max(Number(values.limit) || 30, 1), 50)
 const sort = values.sort === 'popular' ? 'popular' : 'latest'
 const delayMs = Math.max(Number(values.delay) || 3, 1) * 1000
@@ -76,12 +81,31 @@ function runNode(file: string, args: string[], timeoutMs: number): { json: unkno
 }
 
 const root = dataRoot()
-const progress = (note: string) => { try { stepRun(root, runId, { skill: skillName, status: 'running', note }, 'system') } catch { /* 실행 기록이 없어도 수집은 한다 */ } }
+const progress = (note: string) => {
+  if (!runId) return
+  try { stepRun(root, runId, { phase: 'collect', skill: skillName, status: 'running', note }, 'system') } catch { /* 실행 기록이 없어도 수집은 한다 */ }
+}
+
+// 검색 인자: 명령줄에 주면 그것, 아니면 저장된 것(찾는 조건이 그대로일 때만)
+function storedArgs(): string[] {
+  const path = abs(root, 'sources.json')
+  const conf = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as { skills?: Record<string, { query?: { args: string[]; prefsKey: string } | null }> }) : null
+  const q = conf?.skills?.[skillName]?.query ?? null
+  const key = currentPrefsKey(root)
+  if (!q || q.prefsKey !== key) {
+    console.log(JSON.stringify({ ok: false, step: 'query', message: q ? '찾는 조건이 바뀌어 검색 인자를 다시 정해야 합니다' : '이 사이트의 검색 인자가 아직 없습니다' }))
+    process.exit(2)
+  }
+  return q.args
+}
+const searchArgs = sep === -1 ? storedArgs() : listArgs
 
 // 1. 목록
-say(`${skill.label} 목록을 읽습니다(최대 ${limit}건, ${sortUsed === 'popular' ? '인기순' : '최신순'})`)
-progress(`목록 읽는 중(최대 ${limit}건)`)
-const listOut = runNode(script('list.ts'), [...listArgs, '--limit', String(limit), ...(SORTABLE.has(skillName) ? ['--sort', sortUsed] : [])], 10 * 60_000)
+// 목록은 넉넉히(최대 50건) 읽고, 거른 뒤 새 공고를 limit 건까지 고른다
+const LIST_MAX = 50
+say(`${skill.label} 목록을 읽습니다(${sortUsed === 'popular' ? '인기순' : '최신순'}, 새 공고 ${limit}건까지)`)
+progress(`목록 읽는 중`)
+const listOut = runNode(script('list.ts'), [...searchArgs, '--limit', String(LIST_MAX), ...(SORTABLE.has(skillName) ? ['--sort', sortUsed] : [])], 10 * 60_000)
 const lj = listOut.json as { ok?: boolean; step?: string; message?: string; items?: unknown } | unknown[] | null
 if (!lj || (!Array.isArray(lj) && lj.ok === false)) {
   const m = !lj ? `목록 결과를 읽지 못했습니다: ${listOut.raw.slice(0, 300)}` : `${(lj as { step?: string }).step ?? 'list'}: ${(lj as { message?: string }).message ?? ''}`
@@ -90,17 +114,18 @@ if (!lj || (!Array.isArray(lj) && lj.ok === false)) {
 }
 const items = (Array.isArray(lj) ? lj : (lj as { items?: unknown }).items) as { url?: string; title?: string; postingId?: string; id?: string }[] | undefined
 if (!Array.isArray(items)) fail('list', '목록 결과에 공고 배열이 없습니다')
-const usable = items!.filter((x): x is { url: string; title?: string; postingId?: string; id?: string } => typeof x?.url === 'string').slice(0, limit)
+const usable = items!.filter((x): x is { url: string; title?: string; postingId?: string; id?: string } => typeof x?.url === 'string')
 
 // 2. 이미 본 공고 거르기
-const { fresh, known } = filterSeen(root, usable)
+const filtered = filterSeen(root, usable)
+const known = filtered.known
+const fresh = filtered.fresh.slice(0, limit)
 const inJobvault = known.filter((k) => k.why === 'in-jobvault').length
-const skipped = known.length - inJobvault
-say(`목록 ${usable.length}건: 이미 있는 것 ${inJobvault}건, 전에 뺀 것 ${skipped}건, 새로 읽을 것 ${fresh.length}건`)
+const queued = known.filter((k) => k.why === 'queued').length
+const skipped = known.length - inJobvault - queued
+say(`목록 ${usable.length}건: 이미 있는 것 ${inJobvault}건, 판단 기다리는 것 ${queued}건, 전에 뺀 것 ${skipped}건, 새로 읽을 것 ${fresh.length}건`)
 
 // 3. 상세
-const inboxDir = join(root, 'inbox', runId)
-mkdirSync(inboxDir, { recursive: true })
 const files: string[] = []
 const failed: { url: string; step: string; message: string }[] = []
 for (const [i, it] of fresh.entries()) {
@@ -112,17 +137,15 @@ for (const [i, it] of fresh.entries()) {
     failed.push({ url: it.url, step: dj?.step ?? 'detail', message: (dj?.message ?? d.raw).slice(0, 300) })
   } else {
     const idPart = (it.postingId ?? it.id ?? createHash('sha1').update(it.url).digest('hex').slice(0, 10)).replace(/[^\w-]/g, '')
-    const name = `${skillName}-${idPart}.json`
-    writeFileSync(join(inboxDir, name), JSON.stringify({ skill: skillName, site: skill.label, collectedAt: nowIso(), listItem: it, detail: dj }, null, 2) + '\n')
-    files.push(name)
+    files.push(writeInbox(root, `${skillName}-${idPart}.json`, { skill: skillName, site: skill.label, collectedAt: nowIso(), listItem: it, detail: dj }))
   }
   if (i < fresh.length - 1) await new Promise((r) => setTimeout(r, delayMs)) // 사람이 보는 속도로
 }
 
 const summary = `목록 ${usable.length}건, 이미 본 것 ${known.length}건, 새로 읽은 것 ${files.length}건${failed.length ? `, 못 읽은 것 ${failed.length}건` : ''}`
-progress(summary)
+if (runId) { try { stepRun(root, runId, { phase: 'collect', skill: skillName, status: failed.length > 0 && files.length === 0 ? 'failed' : 'done', added: files.length, note: summary }, 'system') } catch { /* 없어도 된다 */ } }
 say(summary)
 console.log(JSON.stringify({
   ok: true, skill: skillName, site: skill.label, sort: sortUsed, listed: usable.length,
-  known: { inJobvault, skipped }, read: files.length, failed, inbox: relative(ROOT, inboxDir).startsWith('..') ? inboxDir : relative(ROOT, inboxDir), files,
+  known: { inJobvault, queued, skipped }, read: files.length, failed, files,
 }))

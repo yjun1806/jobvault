@@ -7,7 +7,7 @@ import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
 import { readRunLog } from './runlog.ts'
 import { siteIcon } from './icons.ts'
-import { detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
+import { startResearch, detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
 
@@ -158,6 +158,16 @@ export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   app.post('/api/runs', async (c) => {
     const body = await json(c)
     try {
+      if (body.task === 'find-jobs' || body.task === 'update-jobs') {
+        const r = startResearch({
+          root, repoRoot,
+          agent: body.agent as AgentId,
+          task: body.task,
+          ids: Array.isArray(body.ids) ? body.ids.map(String) : undefined,
+          skipLogin: Array.isArray(body.skipLogin) ? body.skipLogin.map(String) : [],
+        })
+        return c.json({ ok: true, ...r })
+      }
       const r = startAgentRun({
         root, repoRoot,
         agent: body.agent as AgentId,

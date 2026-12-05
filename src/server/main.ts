@@ -1,5 +1,6 @@
 // 서버를 켠다. ./jobvault(scripts/launch.ts)가 부르고, 직접 실행해도 된다: node src/server/main.ts
 import { closeOrphanRuns, stopAllRuns, ensureEgoOnPath } from './runner.ts'
+import { removeLegacyInboxDirs } from '../core/inbox.ts'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -17,6 +18,7 @@ export function startServer(opts: { root?: string; port?: number; quiet?: boolea
   const vault = new Vault(root)
   ensureEgoOnPath()
   closeOrphanRuns(root)
+  removeLegacyInboxDirs(root)
   vault.load()
   vault.startWatching()
   // Ctrl+C 로 끌 때 띄운 에이전트를 멈추고 실행 기록을 「멈춤」으로 닫는다

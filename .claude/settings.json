@@ -4,7 +4,12 @@
       "Bash(pnpm jv:*)",
       "Bash(pnpm -s jv:*)",
       "Bash(pnpm check:*)",
-      "Bash(ego-browser:*)"
+      "Bash(ego-browser:*)",
+      "Bash(pnpm -s check:*)",
+      "Bash(node scripts/research.ts:*)",
+      "Bash(node scripts/collect.ts:*)",
+      "Bash(node scripts/refresh.ts:*)",
+      "Bash(node .agents/skills/*)"
     ],
     "deny": [
       "Edit(data/**)",

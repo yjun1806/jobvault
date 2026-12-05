@@ -58,7 +58,7 @@ export const job = z.strictObject({
   // 사용자가 화면에서 이 공고를 마지막으로 연 때. 이보다 뒤에 생겼으면 NEW, 바뀌었으면 UP
   viewedAt: isoDateTime.nullable().default(null),
   // 공고 최신화가 찾은 마지막 변경: 언제, 어느 칸(한글 이름)
-  change: z.strictObject({ at: isoDateTime, fields: z.array(nonEmpty) }).nullable().default(null),
+  change: z.strictObject({ at: isoDateTime, fields: z.array(nonEmpty), rereadAt: isoDateTime.nullable().default(null) }).nullable().default(null),
 })
 
 export type Job = z.infer<typeof job>

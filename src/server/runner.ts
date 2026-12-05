@@ -9,6 +9,7 @@ import * as s from '../shared/schema/index.ts'
 import { check } from '../core/check.ts'
 import { abs } from '../core/store.ts'
 import { listSkills, type SkillInfo } from '../core/skills.ts'
+import { computeTodo } from '../core/todo.ts'
 
 export type AgentId = 'claude-code' | 'codex'
 // auth: subscription = 유료 구독 계정으로 로그인됨(이때만 쓴다), free-plan = 무료 계정, api-key = API 키로 로그인됨, logged-out = 로그인 안 됨
@@ -128,10 +129,10 @@ export function detectBrowser(fresh = false): BrowserInfo {
   return info
 }
 
-export type Task = 'find-jobs' | 'research-company' | 'import-resume' | 'commute'
+// 에이전트 한 번으로 끝나는 일. 조사 두 가지(새 공고 찾기, 공고 업데이트)는 아래 startResearch 가 한다
+export type Task = 'research-company' | 'import-resume' | 'commute'
 
 const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
-  'find-jobs': { skill: 'find-jobs', what: '켜 둔 조사 스킬로 새 공고를 찾아 적합도를 매긴다' },
   'research-company': { skill: 'research-company', what: '관심 공고의 회사를 조사한다(평판, 성장성, 복지, 출퇴근)' },
   'import-resume': { skill: 'resume-import', what: '올린 이력서를 읽어 내 정보(이름, 지금 상황, 경력 연수, 기술)와 경력, 프로젝트를 채운다' },
   commute: { skill: 'commute', what: '회사마다 출퇴근 시간을 잰다' },
@@ -156,6 +157,7 @@ function buildPrompt(runId: string, task: Task, skills: string[], target: string
 // 에이전트가 쓸 수 있는 도구를 좁힌다(데이터는 jv로만, 파일 쓰기는 고친 스킬 자리만)
 const CLAUDE_ALLOWED = [
   'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch',
+  'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)',
   'Bash(pnpm -s jv:*)', 'Bash(pnpm jv:*)', 'Bash(pnpm -s check:*)', 'Bash(pnpm check:*)',
   'Bash(node .agents/skills/*)', 'Bash(node .agents/skills.local/*)', 'Bash(ego-browser:*)', 'Bash(echo:*)', 'Bash(cat:*)', 'Bash(mkdir -p .agents/skills.local:*)', 'Bash(cp .agents/skills/:*)',
   'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',
@@ -175,7 +177,7 @@ function commandFor(agent: AgentId, prompt: string, repoRoot: string): { bin: st
   }
 }
 
-type Active = { child: ChildProcess; runId: string }
+type Active = { child: ChildProcess | null; runId: string; stopped?: boolean }
 const active = new Map<string, Active>()
 
 export class RunError extends Error {
@@ -202,18 +204,18 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
   if (!info.ready) throw new RunError('agent-not-subscribed', `${info.label}: ${info.note}`)
   if ([...active.values()].length > 0) throw new RunError('busy', '이미 실행 중인 일이 있습니다. 끝나거나 멈춘 뒤 다시 해 주세요.')
 
-  const kind = opts.task === 'find-jobs' ? 'source' : opts.task === 'research-company' ? 'company' : null
+  const kind = opts.task === 'research-company' ? 'company' : null
   const chosen = opts.skills ?? (kind ? enabledSkills(opts.root, opts.repoRoot, kind).map((x) => x.name) : [])
   const skills = chosen.filter((x) => !(opts.skipLogin ?? []).includes(x))
   if (kind && skills.length === 0) throw new RunError('no-skills', '켜 둔 조사 스킬이 없습니다. 조사 소스에서 먼저 켜 주세요.')
 
   const byName = new Map(listSkills(opts.repoRoot).map((x) => [x.name, x]))
-  const needsBrowser = opts.task === 'commute' || opts.task === 'find-jobs' || skills.some((n) => byName.get(n)?.needs.includes('browser'))
+  const needsBrowser = opts.task === 'commute' || skills.some((n) => byName.get(n)?.needs.includes('browser'))
   if (needsBrowser && !detectBrowser(true).installed) {
     throw new RunError('browser-missing', 'ego lite를 찾지 못했습니다. 공고와 회사 조사, 출퇴근 재기에는 ego lite가 있어야 합니다. 설치 방법은 docs/ego-lite.md에 있습니다.')
   }
 
-  const { id } = ops.startRun(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills }, 'system')
+  const id = startRunOrBusy(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills })
   const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null, opts.root)
   const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
   const log = createWriteStream(join(opts.root, 'runs', `${id}.log`))
@@ -291,7 +293,8 @@ export function closeOrphanRuns(root: string): string[] {
 // 서버를 끌 때: 띄운 에이전트를 멈추고 실행 기록을 닫는다
 export function stopAllRuns(root: string) {
   for (const [id, a] of active) {
-    a.child.kill('SIGTERM')
+    a.stopped = true
+    a.child?.kill('SIGTERM')
     active.delete(id)
     closeIfOpen(root, id, 'stopped', ['jobvault 서버를 끄면서 멈췄습니다. 다시 시작해 주세요.'])
   }
@@ -303,8 +306,10 @@ export function stopRun(root: string, id: string): boolean {
     closeIfOpen(root, id, 'stopped', ['사용자가 멈췄습니다'])
     return false
   }
-  a.child.kill('SIGTERM')
-  setTimeout(() => a.child.kill('SIGKILL'), 5000).unref()
+  a.stopped = true
+  const child = a.child
+  child?.kill('SIGTERM')
+  if (child) setTimeout(() => child.kill('SIGKILL'), 5000).unref()
   closeIfOpen(root, id, 'stopped', ['사용자가 멈췄습니다'])
   return true
 }
@@ -336,4 +341,142 @@ export function openLoginPage(skill: SkillInfo): boolean {
 
 export function runningIds(): string[] {
   return [...active.keys()]
+}
+
+// ---------------------------------------------------------------- 조사 두 가지: 새 공고 찾기, 공고 업데이트
+// 서버가 단계를 차례로 돈다: (필요하면) 검색 인자 정하기 → 기계 단계(scripts/research.ts) → 남은 일 계산(jv todo) → 할 일이 있을 때만 에이전트.
+// 대화로 시킬 때도 스킬이 같은 명령(scripts/research.ts, jv todo)을 쓰므로 결과가 같다
+
+export type ResearchTask = 'find-jobs' | 'update-jobs'
+
+function startRunOrBusy(root: string, o: { mode: string; agent: string; task: string; skills: string[] }): string {
+  try {
+    return ops.startRun(root, o, 'system').id
+  } catch (e) {
+    if (e instanceof ops.RunBusyError) throw new RunError('busy', e.message)
+    throw e
+  }
+}
+
+const TASK_NAME: Record<ResearchTask, string> = { 'find-jobs': '새 공고 찾기', 'update-jobs': '공고 업데이트' }
+
+function header(runId: string, task: ResearchTask, root: string, skip: string[]): string[] {
+  return [
+    `jobvault 화면의 「${TASK_NAME[task]}」 버튼으로 시작된 실행의 에이전트 단계다. 사용자는 화면에서 진행 상황을 보고 있다.`,
+    `실행 id: ${runId} (이미 시작됨. jv run start, jv run finish 를 하지 않는다. 서버가 닫는다)`,
+    `데이터 폴더: ${root} (환경 변수 JOBVAULT_DATA 에도 있다)`,
+    skip.length ? `이번 실행에서 뺄 소스(로그인 안 됨): ${skip.join(', ')}` : '',
+    `먼저 AGENTS.md 와 .agents/skills/jobvault-data/SKILL.md 를 읽는다. data 파일은 pnpm -s jv 로만 쓴다.`,
+    `사람에게 질문할 수 없는 실행이다. 막히면 그 단계를 failed 로 남기고 다음으로 넘어간다.`,
+  ].filter(Boolean)
+}
+
+function preparePrompt(runId: string, root: string, skills: string[], skip: string[]): string {
+  return [
+    ...header(runId, 'find-jobs', root, skip),
+    `할 일: 다음 공고 소스의 검색 인자를 정해 저장한다: ${skills.join(', ')}.`,
+    `.agents/skills/find-jobs/SKILL.md 의 「검색 인자 정하기」와 각 소스 스킬의 「조건을 검색으로 옮기는 법」을 따른다. 목록이나 공고는 읽지 않는다.`,
+    `소스마다 pnpm -s jv run step ${runId} --phase prepare --skill <소스> --status <running|done|failed> 를 남긴다.`,
+  ].join('\n')
+}
+
+function workPrompt(runId: string, task: ResearchTask, root: string, skip: string[]): string {
+  const skill = task === 'find-jobs' ? 'find-jobs' : 'update-jobs'
+  return [
+    ...header(runId, task, root, skip),
+    `기계 단계(사이트 읽기)는 서버가 끝냈다. 남은 일은 pnpm -s jv todo ${task} --run ${runId} 로 본다.`,
+    `.agents/skills/${skill}/SKILL.md 의 「에이전트 단계」를 그대로 따른다. 기계 단계(scripts/research.ts)는 다시 돌리지 않는다.`,
+    `끝내기 전에 pnpm -s check 를 통과시킨다.`,
+  ].join('\n')
+}
+
+export function startResearch(opts: { root: string; repoRoot: string; agent: AgentId; task: ResearchTask; ids?: string[]; skipLogin?: string[] }): { id: string } {
+  if ([...active.values()].length > 0) throw new RunError('busy', '이미 실행 중인 일이 있습니다. 끝나거나 멈춘 뒤 다시 해 주세요.')
+  if (!detectBrowser(true).installed) {
+    throw new RunError('browser-missing', 'ego lite를 찾지 못했습니다. 조사에는 ego lite가 있어야 합니다. 설치 방법은 docs/ego-lite.md에 있습니다.')
+  }
+  const info = detectAgents().find((a) => a.id === opts.agent)
+  const agentReady = Boolean(info?.ready)
+  if (opts.task === 'find-jobs' && !agentReady) throw new RunError('agent-not-ready', `${info?.label ?? opts.agent}: ${info?.note ?? '에이전트를 쓸 수 없습니다'}`)
+  const skip = opts.skipLogin ?? []
+  if (opts.task === 'find-jobs' && enabledSkills(opts.root, opts.repoRoot, 'source').filter((x) => !skip.includes(x.name)).length === 0) {
+    throw new RunError('no-skills', '켜 둔 공고 소스가 없습니다. 조사 설정에서 먼저 켜 주세요.')
+  }
+
+  const id = startRunOrBusy(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills: [] })
+  const entry: Active = { child: null, runId: id }
+  active.set(id, entry)
+  const logPath = join(opts.root, 'runs', `${id}.log`)
+  const log = createWriteStream(logPath, { flags: 'a' })
+  const note = (text: string) => log.write(JSON.stringify({ type: 'jobvault', text }) + '\n')
+  const env = subscriptionEnv({ JOBVAULT_ACTOR: `agent:${opts.agent}`, JOBVAULT_RUN_ID: id, JOBVAULT_DATA: opts.root })
+
+  // 기계 단계: 진행 줄(표준 오류)을 실행 기록에 한 줄씩 남긴다
+  const machine = (args: string[]) => new Promise<void>((resolve, reject) => {
+    if (entry.stopped) return reject(new Error('stopped'))
+    const child = spawn(process.execPath, args, { cwd: opts.repoRoot, env: { ...env, JOBVAULT_ACTOR: 'system' }, stdio: ['ignore', 'pipe', 'pipe'] })
+    entry.child = child
+    let buf = ''
+    child.stderr?.on('data', (d: Buffer) => {
+      buf += d.toString()
+      const lines = buf.split('\n')
+      buf = lines.pop() ?? ''
+      for (const l of lines) if (l.trim()) note(l.replace(/^(collect|refresh)\s+/, ''))
+    })
+    child.on('close', (code) => { entry.child = null; code === 0 || entry.stopped ? resolve() : reject(new Error(`기계 단계가 종료 코드 ${code}로 끝났습니다`)) })
+    child.on('error', (e) => { entry.child = null; reject(e) })
+  })
+
+  const agentStage = (prompt: string) => new Promise<void>((resolve, reject) => {
+    if (entry.stopped) return reject(new Error('stopped'))
+    if (!agentReady) return reject(new Error(`에이전트가 할 일이 남았지만 ${info?.label ?? opts.agent}를 쓸 수 없습니다: ${info?.note ?? ''}`))
+    const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
+    log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
+    const child = spawn(cmd.bin, cmd.args, { cwd: opts.repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    entry.child = child
+    child.stdout?.on('data', (d: Buffer) => log.write(d))
+    child.stderr?.on('data', (d: Buffer) => log.write(d))
+    child.on('close', (code) => {
+      entry.child = null
+      if (code === 0 || entry.stopped) return resolve()
+      const reason = agentError(logPath)
+      reject(new Error(reason ? `에이전트가 멈췄습니다: ${reason}` : `에이전트가 종료 코드 ${code}로 끝났습니다`))
+    })
+    child.on('error', (e) => { entry.child = null; reject(e) })
+  })
+
+  const todo = () => computeTodo(opts.root, opts.repoRoot, opts.task, { runId: id, skip })
+
+  void (async () => {
+    try {
+      if (opts.task === 'find-jobs') {
+        const first = todo()
+        if (first.queryNeeded.length > 0) {
+          note(`검색 인자를 정합니다: ${first.queryNeeded.join(', ')}`)
+          await agentStage(preparePrompt(id, opts.root, first.queryNeeded, skip))
+        }
+        note('사이트를 읽습니다')
+        await machine([join(opts.repoRoot, 'scripts', 'research.ts'), 'find-jobs', '--run', id])
+      } else {
+        note('공고를 다시 확인합니다')
+        await machine([join(opts.repoRoot, 'scripts', 'research.ts'), 'update-jobs', '--run', id, ...(opts.ids?.length ? ['--ids', opts.ids.join(',')] : [])])
+      }
+      const left = todo()
+      if (left.agentNeeded) {
+        note(`에이전트가 할 일: 공고 고르기 ${left.judge.length}건, 다시 읽기 ${left.reread.length}건, 회사 조사 ${left.companies.length}건, 출퇴근 ${left.commute.length}곳`)
+        await agentStage(workPrompt(id, opts.task, opts.root, skip))
+      } else {
+        note('에이전트가 할 일이 없어 에이전트를 띄우지 않았습니다')
+      }
+      const after = todo()
+      const leftover = after.judge.length > 0 ? [`판단하지 못한 공고 ${after.judge.length}건이 대기열에 남았습니다. 다음 실행이 먼저 처리합니다.`] : []
+      log.end(() => closeIfOpen(opts.root, id, 'done', leftover))
+    } catch (e) {
+      const msg = (e as Error).message
+      log.end(() => closeIfOpen(opts.root, id, entry.stopped || msg === 'stopped' ? 'stopped' : 'failed', entry.stopped || msg === 'stopped' ? ['사용자가 멈췄습니다'] : [msg]))
+    } finally {
+      active.delete(id)
+    }
+  })()
+  return { id }
 }

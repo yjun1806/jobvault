@@ -26,10 +26,10 @@ const say = (line: string) => process.stderr.write(`refresh  ${line}\n`)
 const runId = values.run ?? null
 const delayMs = Math.max(Number(values.delay) || 3, 1) * 1000
 const root = dataRoot()
-const STEP = '공고 최신화'
+const STEP = 'jobs'
 const progress = (note: string, status = 'running') => {
   if (!runId) return
-  try { stepRun(root, runId, { skill: STEP, status, note }, 'system') } catch { /* 실행 기록이 없어도 최신화는 한다 */ }
+  try { stepRun(root, runId, { phase: 'refresh', skill: STEP, status, note }, 'system') } catch { /* 실행 기록이 없어도 최신화는 한다 */ }
 }
 
 function script(skill: string): string | null {

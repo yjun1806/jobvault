@@ -28,6 +28,13 @@ export const commute = z.strictObject({
   measuredAt: isoDate,
 })
 
+export const researchEntry = z.strictObject({
+  at: isoDateTime,
+  status: z.enum(['ok', 'not-found', 'login-required', 'failed']),
+  note: z.string(), // 이 소스에서 읽은 것의 요약(평점, 리뷰 흐름 등). 판정의 재료
+  failures: z.int().min(0).default(0), // 연달아 실패한 수
+})
+
 export const company = z.strictObject({
   ...meta,
   id: companyId,
@@ -57,6 +64,10 @@ export const company = z.strictObject({
   commute: commute.nullable(),
   sources: z.array(companySource),
   researchedAt: isoDateTime.nullable(),
+  // 회사 소스(company-blind 등)마다 언제 조사했고 무엇을 읽었는지. 판정을 다시 쓸 때 소스별 메모를 모두 읽고 합친다.
+  // jv company research 로만 쓴다(소스 하나씩 합친다)
+  research: z.record(skillName, researchEntry).default({}),
 })
 
 export type Company = z.infer<typeof company>
+export type ResearchEntry = z.infer<typeof researchEntry>

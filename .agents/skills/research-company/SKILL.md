@@ -1,6 +1,6 @@
 ---
 name: research-company
-description: 회사 하나 또는 관심 공고의 회사들을 조사해 성장성, 평판, 복지 판단과 근거, 출처, 출퇴근 시간을 채운다. 「숲메디 조사해 줘」, 「관심 회사 조사해 줘」라고 하거나 화면에서 회사 조사를 누르면 쓴다.
+description: 회사 하나를 켜 둔 회사 소스(블라인드, 잡플래닛, 공개 정보)로 조사해 소스별 기록을 남기고 성장성, 평판, 복지 판단을 합친다. 새 공고 찾기와 공고 업데이트가 회사마다 부르고, 「숲메디 조사해 줘」라고 해도 쓴다.
 jobvault:
   kind: helper
   label: 회사 조사
@@ -11,27 +11,32 @@ jobvault:
 
 먼저 `jobvault-data` 스킬을 읽는다.
 
-## 대상 고르기
+## 대상
 
-- 회사를 지정했으면 그 회사(`data/companies/<id>.json`).
-- 아니면 `triage`가 `interested`인 공고의 회사 중 `researchedAt`이 비었거나 30일이 지난 곳. 많으면 적합도 높은 공고의 회사부터 5곳.
+- 새 공고 찾기와 공고 업데이트에서는 `jv todo`의 `companies`(회사와 소스 쌍)가 대상이다. 직접 고르지 않는다.
+- 대화로 「○○ 조사해 줘」라고 하면 그 회사를, 켜 둔 회사 소스 전부로 한다.
 
-## 순서(회사마다)
+## 순서(회사와 소스 쌍마다)
 
-1. 실행 기록: 대화로 시작했으면 `jv run start --task research-company`. 버튼 실행이면 이미 있다.
-2. **로그인 확인**: 켜진 회사 조사 스킬 중 `needs`에 `login`이 있는 것은 먼저 `node .agents/skills/<스킬>/scripts/login-check.ts`를 돌린다.
-   - `login_required`면 대화일 때는 사용자에게 「ego lite에서 ○○에 로그인해 주세요」라고 하고 기다린다. 버튼 실행이면 그 스킬을 `failed`(이유: 로그인 필요)로 남기고 건너뛴다.
-3. 켜진 회사 조사 스킬(`company-public`, `company-jobplanet`, `company-blind` 등)을 차례로 따른다. 각 스킬은 읽은 내용을 메모로 돌려준다. 파일에 바로 쓰지 않는다.
-4. **종합해서 한 번에 쓴다**: 아래 필드를 채워 `jv company upsert`.
-   - `summary`: 무엇을 만드는 회사인지 한두 문장
-   - `industry`, `size`(직원 수와 기준일), `funding`, `founded`, `address.text`, `homepage`
+1. **로그인 확인**: 소스의 `needs`에 `login`이 있으면 먼저 `node .agents/skills/<소스>/scripts/login-check.ts`.
+   - `login_required`면 대화일 때는 사용자에게 「ego lite에서 ○○에 로그인해 주세요」라고 하고 기다린다. 버튼 실행이면 `pnpm -s jv company research <회사 id> --skill <소스> --status login-required`를 남기고 넘어간다.
+2. 그 소스 스킬(`company-public`, `company-jobplanet`, `company-blind`)을 따른다. 스킬은 읽은 내용을 메모로 돌려준다.
+3. **소스 기록 남기기**: 읽은 것의 요약을 그 소스의 기록으로 남긴다. 다른 소스의 기록은 그대로 남는다.
+   ```bash
+   pnpm -s jv company research <회사 id> --skill company-blind --status ok --note "평점 3.4(리뷰 120개). 최근 1년 야근 언급 늘어남. 성장성 긍정."
+   ```
+   찾지 못했으면 `--status not-found`, 사이트가 막히거나 오류면 `--status failed`.
+4. **판정 합치기**: 회사 파일의 `research`에 있는 모든 소스의 `note`를 읽고, 판정과 요약을 다시 써서 `jv company upsert`로 한 번에 쓴다. 이번 소스만 보고 다른 소스의 근거를 지우지 않는다.
+   - `summary`, `industry`, `size`, `funding`, `founded`, `address.text`, `homepage`(공개 정보에서 확인한 것)
    - `verdicts.growth`, `verdicts.reputation`, `verdicts.benefits`: `value`(good, ok, weak, unknown), `why`(한 줄 근거), `sourceUrls`(근거 주소. 판단을 내렸으면 하나 이상)
    - `pros`, `cons`: 리뷰에 자주 나오는 장단점을 한 줄 요약으로. 원문을 옮기지 않는다
-   - `askInInterview`: 조사로 풀리지 않은 것, 면접에서 물어볼 것
-   - `sources`: 읽은 페이지(제목, 주소, 본 날, 어느 스킬)
-   - `researchedAt`: 지금 시각
-5. 주소가 생겼고 `commute`가 비었으면 `commute` 스킬로 출퇴근 시간을 잰다.
-6. 끝: `pnpm -s check` 통과, `jv run finish`.
+   - `askInInterview`: 조사로 풀리지 않은 것
+   - `sources`: 이번에 읽은 페이지를 기존 목록에 더한다(제목, 주소, 본 날, 어느 스킬)
+   - `research`는 넣지 않는다(3에서 이미 남겼다. upsert로 주면 거절된다)
+5. 단계 기록: `pnpm -s jv run step <id> --phase company --skill <소스> --status running` (소스의 회사를 다 하면 `done`)
+6. 주소가 생겼고 출퇴근 시간이 비었으면 `commute` 스킬로 잰다.
+
+대화로 시작했으면 처음에 `jv run start --task research-company --mode interactive`, 끝에 `pnpm -s check`와 `jv run finish`를 한다.
 
 ## 판단 기준
 

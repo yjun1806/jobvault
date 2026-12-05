@@ -5,12 +5,14 @@ import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
 import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
 import { normalizeUrl } from './normalize.ts'
+import { currentPrefsKey } from './prefsKey.ts'
+import { inboxKeys, removeFromInbox } from './inbox.ts'
 import { loadJobs, ValidationError } from './ops.ts'
 
 // 뺀 공고를 다시 보는 기간. 공고 내용이나 내 조건이 바뀔 수 있어서다
 export const SEEN_DAYS = 30
 
-export type Known = { url: string; why: 'in-jobvault' | 'mismatch' | 'closed'; id?: string; note?: string }
+export type Known = { url: string; why: 'in-jobvault' | 'queued' | 'mismatch' | 'closed'; id?: string; note?: string }
 
 function readSeen(root: string): s.SeenLog | null {
   const path = abs(root, 'seen.json')
@@ -19,16 +21,10 @@ function readSeen(root: string): s.SeenLog | null {
   return r.success ? r.data : null
 }
 
-function prefsAt(root: string): string | null {
-  const path = abs(root, 'profile/preferences.json')
-  if (!existsSync(path)) return null
-  const p = readJson(path) as { updatedAt?: string }
-  return p.updatedAt ?? null
-}
 
-// 아직 유효한 「뺀 공고」인가: 같은 찾는 조건에서, 30일 안에 뺀 것
+// 아직 유효한 「뺀 공고」인가: 검색에 쓰는 찾는 조건이 같고, 30일 안에 뺀 것
 function stillValid(item: s.SeenLog['items'][number], currentPrefsAt: string | null, now = Date.now()): boolean {
-  if (item.prefsAt !== currentPrefsAt) return false
+  if (item.prefsKey !== currentPrefsAt) return false
   return now - Date.parse(item.at) < SEEN_DAYS * 24 * 60 * 60 * 1000
 }
 
@@ -44,9 +40,10 @@ export function filterSeen<T extends { url: string }>(root: string, items: T[]):
   const byKey = new Map<string, string>()
   for (const j of jobs) for (const src of j.sources) byKey.set(normalizeUrl(src.url), j.mergedInto ?? j.id)
   const log = readSeen(root)
-  const cur = prefsAt(root)
+  const cur = currentPrefsKey(root)
   const skipped = new Map((log?.items ?? []).filter((i) => stillValid(i, cur)).map((i) => [i.key, i]))
 
+  const queued = inboxKeys(root)
   const fresh: T[] = []
   const known: Known[] = []
   const inBatch = new Set<string>()
@@ -56,6 +53,7 @@ export function filterSeen<T extends { url: string }>(root: string, items: T[]):
     inBatch.add(key)
     const id = byKey.get(key)
     if (id) { known.push({ url: it.url, why: 'in-jobvault', id }); continue }
+    if (queued.has(key)) { known.push({ url: it.url, why: 'queued' }); continue } // 읽어 두고 아직 판단 안 한 것
     const sk = skipped.get(key)
     if (sk) { known.push({ url: it.url, why: sk.reason, note: sk.note }); continue }
     fresh.push(it)
@@ -77,13 +75,13 @@ export function addSeen(root: string, input: unknown, by: string): { added: numb
   if (!r.success) throw new ValidationError('뺀 공고', r.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
   return withLock(root, () => {
     const t = nowIso()
-    const cur = prefsAt(root)
+    const cur = currentPrefsKey(root)
     const prev = readSeen(root)
     const keep = (prev?.items ?? []).filter((i) => stillValid(i, cur))
     const byKey = new Map(keep.map((i) => [i.key, i]))
     for (const it of r.data) {
       const key = normalizeUrl(it.url)
-      byKey.set(key, { key, url: it.url, skill: it.skill, title: it.title, reason: it.reason, note: it.note, at: t, prefsAt: cur })
+      byKey.set(key, { key, url: it.url, skill: it.skill, title: it.title, reason: it.reason, note: it.note, at: t, prefsKey: cur })
     }
     const doc = {
       schemaVersion: s.SCHEMA_VERSION,
@@ -95,6 +93,7 @@ export function addSeen(root: string, input: unknown, by: string): { added: numb
     const v = s.seenLog.safeParse(doc)
     if (!v.success) throw new ValidationError('seen.json', v.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
     writeJsonAtomic(abs(root, 'seen.json'), v.data)
+    for (const it of r.data) removeFromInbox(root, it.url)
     return { added: r.data.length, kept: keep.length }
   })
 }

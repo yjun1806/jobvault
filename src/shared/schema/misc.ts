@@ -22,6 +22,13 @@ export const sources = z.strictObject({
       status: z.enum(['ok', 'login_required', 'unknown']),
       checkedAt: isoDateTime.nullable(),
     }),
+    // 공고 소스의 검색 인자(찾는 조건을 이 사이트의 목록 스크립트 인자로 옮긴 것).
+    // prefsKey가 지금 찾는 조건의 지문과 같을 때만 수집기가 그대로 쓴다. 다르면 에이전트가 다시 정한다
+    query: z.strictObject({
+      args: z.array(z.string()),
+      prefsKey: z.string(),
+      at: isoDateTime,
+    }).nullable().default(null),
   })),
 })
 
@@ -32,12 +39,15 @@ export const run = z.strictObject({
   id: runId,
   mode: z.enum(['button', 'interactive']),
   agent: z.enum(['claude-code', 'codex', 'other']),
-  task: z.enum(['find-jobs', 'research-company', 'import-resume', 'commute', 'other']),
+  task: z.enum(['find-jobs', 'update-jobs', 'research-company', 'import-resume', 'commute', 'other']),
   skills: z.array(skillName),
   status: z.enum(runStatus),
   startedAt: isoDateTime,
   finishedAt: isoDateTime.nullable(),
   steps: z.array(z.strictObject({
+    // 단계 종류: prepare(검색 인자 정하기), collect(사이트 읽기, 기계), refresh(공고 다시 확인, 기계),
+    // judge(공고 고르기), reread(바뀐 공고 다시 읽기), company(회사 조사), commute(출퇴근). 예전 기록은 null
+    phase: z.enum(['prepare', 'collect', 'refresh', 'judge', 'reread', 'company', 'commute']).nullable().default(null),
     skill: skillName,
     status: z.enum(['pending', 'running', 'done', 'failed', 'skipped']),
     added: z.int().min(0),
@@ -70,7 +80,7 @@ export type Run = z.infer<typeof run>
 export type Sources = z.infer<typeof sources>
 
 // 공고 찾기에서 보고 뺀 공고(조건이 안 맞음, 마감). 다음 실행 때 상세를 다시 열지 않게 거른다.
-// 찾는 조건이 바뀌거나(prefsAt이 다름) 30일이 지나면 다시 본다
+// 검색에 쓰는 찾는 조건이 바뀌거나(prefsKey가 다름) 30일이 지나면 다시 본다
 export const seenLog = z.strictObject({
   ...meta,
   items: z.array(z.strictObject({
@@ -81,7 +91,7 @@ export const seenLog = z.strictObject({
     reason: z.enum(['mismatch', 'closed']),
     note: z.string(),
     at: isoDateTime,
-    prefsAt: isoDateTime.nullable(), // 뺄 때의 찾는 조건 판(preferences.updatedAt)
+    prefsKey: z.string().nullable(), // 뺄 때의 찾는 조건 지문(src/core/prefsKey.ts)
   })),
 })
 

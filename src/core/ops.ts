@@ -1,11 +1,12 @@
 // jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
-import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
 import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
 import { normalizeUrl, normalizeTitle, similarTitles } from './normalize.ts'
 import { changedLabels } from './refresh.ts'
+import { removeFromInbox } from './inbox.ts'
 
 export class ValidationError extends Error {
   readonly issues: { path: string; message: string }[]
@@ -62,6 +63,9 @@ const emptyVerdict = { value: 'unknown' as const, why: '', sourceUrls: [] as str
 
 export function upsertCompany(root: string, input: unknown, by: string): { action: 'created' | 'updated'; id: string } {
   const head = validate(companyInput, input, '회사 입력')
+  if ('research' in head) {
+    throw new ValidationError('회사 입력', [{ path: 'research', message: '소스별 조사 기록은 jv company research 로 하나씩 씁니다(통째로 덮지 않게)' }])
+  }
   return withLock(root, () => {
     const path = abs(root, `companies/${head.id}.json`)
     if (existsSync(path)) {
@@ -76,7 +80,7 @@ export function upsertCompany(root: string, input: unknown, by: string): { actio
       aliases: [], homepage: null, industry: [], size: { employees: null, asOf: null }, funding: null, founded: null,
       address: { text: null, coords: null }, summary: '',
       verdicts: { growth: emptyVerdict, reputation: emptyVerdict, benefits: emptyVerdict },
-      pros: [], cons: [], askInInterview: [], commute: null, sources: [], researchedAt: null,
+      pros: [], cons: [], askInInterview: [], commute: null, sources: [], researchedAt: null, research: {},
       ...head,
     }
     writeJsonAtomic(path, validate(s.company, fresh, '회사'))
@@ -125,6 +129,13 @@ export function loadJobs(root: string): s.Job[] {
 }
 
 export function addJob(root: string, input: unknown, by: string): AddJobResult {
+  const result = addJobInner(root, input, by)
+  // 대기열에 있던 공고면 판단이 끝났으니 지운다
+  removeFromInbox(root, (input as { source: { url: string } }).source.url)
+  return result
+}
+
+function addJobInner(root: string, input: unknown, by: string): AddJobResult {
   const inp = validate(jobInput, input, '공고 입력')
   if (!existsSync(abs(root, `companies/${inp.companyId}.json`))) {
     if (!inp.companyName) {
@@ -290,8 +301,27 @@ function runIdNow(root: string): string {
   return id
 }
 
+// 한 번에 실행 하나. 진행 중인 실행이 30분 안에 움직였으면 거절하고, 더 오래 멈춰 있으면 멈춤으로 닫는다
+export const RUN_STALE_MS = 30 * 60_000
+export class RunBusyError extends Error {
+  readonly runId: string
+  constructor(runId: string) {
+    super(`이미 진행 중인 실행이 있습니다(${runId}). 끝나거나 멈춘 뒤 다시 해 주세요.`)
+    this.runId = runId
+  }
+}
+
 export function startRun(root: string, opts: { mode: string; agent: string; task: string; skills: string[] }, by: string): { id: string } {
   return withLock(root, () => {
+    const dir = abs(root, 'runs')
+    if (existsSync(dir)) {
+      for (const f of readdirSync(dir).filter((x) => /^RUN-.*\.json$/.test(x))) {
+        const r = s.run.safeParse(readJson(join(dir, f)))
+        if (!r.success || r.data.status !== 'running') continue
+        if (Date.now() - Date.parse(r.data.updatedAt) < RUN_STALE_MS) throw new RunBusyError(r.data.id)
+        writeJsonAtomic(join(dir, f), validate(s.run, touch({ ...r.data, status: 'stopped', finishedAt: nowIso(), errors: [...r.data.errors, '30분 넘게 움직임이 없어 멈춤으로 닫았습니다'] }, 'system'), '실행'))
+      }
+    }
     const id = runIdNow(root)
     const fresh = {
       ...stamp(by),
@@ -303,7 +333,7 @@ export function startRun(root: string, opts: { mode: string; agent: string; task
       status: 'running',
       startedAt: nowIso(),
       finishedAt: null,
-      steps: opts.skills.map((skill) => ({ skill, status: 'pending', added: 0, updated: 0, note: '' })),
+      steps: opts.skills.map((skill) => ({ phase: null, skill, status: 'pending', added: 0, updated: 0, note: '' })),
       errors: [],
     }
     writeJsonAtomic(abs(root, `runs/${id}.json`), validate(s.run, fresh, '실행'))
@@ -311,16 +341,24 @@ export function startRun(root: string, opts: { mode: string; agent: string; task
   })
 }
 
-export function stepRun(root: string, id: string, step: { skill: string; status: string; added?: number; updated?: number; note?: string }, by: string): void {
+export type Phase = NonNullable<s.Run['steps'][number]['phase']>
+export function stepRun(root: string, id: string, step: { skill: string; status: string; phase?: Phase | null; added?: number; updated?: number; note?: string }, by: string): void {
   withLock(root, () => {
     const path = abs(root, `runs/${validate(s.runId, id, '실행 id')}.json`)
     if (!existsSync(path)) throw new ValidationError('실행', [{ path: 'id', message: `실행 ${id}가 없습니다` }])
     const run = validate(s.run, readJson(path), `runs/${id}.json`)
-    const exists = run.steps.some((x) => x.skill === step.skill)
-    const merged = { skill: step.skill, status: step.status, added: step.added ?? 0, updated: step.updated ?? 0, note: step.note ?? '' }
-    const steps = exists
-      ? run.steps.map((x) => (x.skill === step.skill ? { ...x, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined)) } : x))
-      : [...run.steps, merged]
+    const phase = step.phase ?? null
+    const same = (x: s.Run['steps'][number]) => x.skill === step.skill && (x.phase ?? null) === phase
+    const prev = run.steps.find(same)
+    const merged = {
+      phase,
+      skill: step.skill,
+      status: step.status,
+      added: step.added ?? prev?.added ?? 0,
+      updated: step.updated ?? prev?.updated ?? 0,
+      note: step.note ?? prev?.note ?? '',
+    }
+    const steps = prev ? run.steps.map((x) => (same(x) ? merged : x)) : [...run.steps, merged]
     writeJsonAtomic(path, validate(s.run, touch({ ...run, steps }, by), '실행'))
   })
 }
@@ -332,8 +370,6 @@ export function finishRun(root: string, id: string, status: s.Run['status'], err
     const run = validate(s.run, readJson(path), `runs/${id}.json`)
     const next = touch({ ...run, status, finishedAt: nowIso(), errors: [...run.errors, ...errors] }, by)
     writeJsonAtomic(path, validate(s.run, next, '실행'))
-    // 수집기가 이 실행을 위해 읽어 둔 공고 상세는 실행이 끝나면 지운다
-    rmSync(abs(root, `inbox/${id}`), { recursive: true, force: true })
   })
 }
 
@@ -401,7 +437,7 @@ export function setSourceEnabled(root: string, skill: string, enabled: boolean, 
   withLock(root, () => {
     const path = abs(root, 'sources.json')
     const cur = existsSync(path) ? validate(s.sources, readJson(path), 'sources.json') : { ...stamp(by), skills: {} as s.Sources['skills'] }
-    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null } }
+    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null }, query: null }
     const next = touch({ ...cur, skills: { ...cur.skills, [skill]: { ...prev, enabled } } }, by)
     writeJsonAtomic(path, validate(s.sources, next, '조사 소스'))
   })
@@ -411,7 +447,7 @@ export function setLoginStatus(root: string, skill: string, status: 'ok' | 'logi
   withLock(root, () => {
     const path = abs(root, 'sources.json')
     const cur = existsSync(path) ? validate(s.sources, readJson(path), 'sources.json') : { ...stamp(by), skills: {} as s.Sources['skills'] }
-    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null } }
+    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null }, query: null }
     const next = touch({ ...cur, skills: { ...cur.skills, [skill]: { ...prev, login: { status, checkedAt: nowIso() } } } }, by)
     writeJsonAtomic(path, validate(s.sources, next, '조사 소스'))
   })
@@ -549,7 +585,7 @@ export function applyCheck(root: string, id: string, check: { url: string; finge
     const sources = job.sources.map((x) => (x === src ? { ...x, checkedAt: t, fingerprint: check.fingerprint, open: check.open, lastSeenAt: check.open ? t : x.lastSeenAt } : x))
     const deadline = check.deadline && (check.deadline.date !== job.deadline.date || check.deadline.rolling !== job.deadline.rolling) ? check.deadline : job.deadline
     const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
-    const change = changed.length === 0 ? job.change : { at: t, fields: unseen ? [...new Set([...job.change!.fields, ...changed])] : changed }
+    const change = changed.length === 0 ? job.change : { at: t, fields: unseen ? [...new Set([...job.change!.fields, ...changed])] : changed, rereadAt: null }
     writeJsonAtomic(path, validate(s.job, touch({ ...job, sources, deadline, change }, by), '공고'))
     return { id, changed, closedNow, first }
   })
@@ -562,5 +598,49 @@ export function markViewed(root: string, id: string, by: string): void {
     if (!existsSync(path)) return
     const job = validate(s.job, readJson(path), `jobs/${id}.json`)
     writeJsonAtomic(path, validate(s.job, touch({ ...job, viewedAt: nowIso() }, by), '공고'))
+  })
+}
+
+// 공고 소스의 검색 인자를 저장한다. 지금 찾는 조건의 지문을 같이 남긴다
+export function setSourceQuery(root: string, skill: string, args: unknown, prefsKey: string, by: string): void {
+  validate(s.skillName, skill, '스킬 이름')
+  const list = validate(z.array(z.string()), args, '검색 인자')
+  withLock(root, () => {
+    const path = abs(root, 'sources.json')
+    const cur = existsSync(path) ? validate(s.sources, readJson(path), 'sources.json') : { ...stamp(by), skills: {} as s.Sources['skills'] }
+    const prev = cur.skills[skill] ?? { enabled: false, lastRunAt: null, login: { status: 'unknown' as const, checkedAt: null }, query: null }
+    const next = touch({ ...cur, skills: { ...cur.skills, [skill]: { ...prev, query: { args: list, prefsKey, at: nowIso() } } } }, by)
+    writeJsonAtomic(path, validate(s.sources, next, '조사 소스'))
+  })
+}
+
+// 회사 소스 하나의 조사 기록을 남긴다. 다른 소스의 기록은 그대로 둔다. 실패가 이어지면 failures가 는다
+export function setCompanyResearch(root: string, id: string, skill: string, entry: { status: s.ResearchEntry['status']; note: string }, by: string): void {
+  validate(s.companyId, id, '회사 id')
+  validate(s.skillName, skill, '스킬 이름')
+  const e = validate(z.strictObject({ status: s.researchEntry.shape.status, note: z.string().default('') }), entry, '조사 기록')
+  withLock(root, () => {
+    const path = abs(root, `companies/${id}.json`)
+    if (!existsSync(path)) throw new ValidationError('회사', [{ path: 'id', message: `회사 ${id}가 없습니다` }])
+    const cur = validate(s.company, readJson(path), `companies/${id}.json`)
+    const prev = cur.research[skill]
+    const failures = e.status === 'failed' ? (prev?.status === 'failed' ? prev.failures + 1 : 1) : 0
+    const next = touch({ ...cur, research: { ...cur.research, [skill]: { at: nowIso(), status: e.status, note: e.note, failures } }, researchedAt: nowIso() }, by)
+    writeJsonAtomic(path, validate(s.company, next, '회사'))
+  })
+}
+
+// 최신화에서 내용이 바뀐 공고를 에이전트가 다시 읽고 칸을 고쳤을 때. 고칠 칸만 주고, 다시 읽은 때를 남긴다
+const REREAD_FIELDS = ['title', 'summary', 'requirements', 'preferred', 'stack', 'experience', 'employmentType', 'location', 'remote', 'salaryText'] as const
+export function rereadJob(root: string, id: string, patch: unknown, by: string): void {
+  const p = validate(patchSchema, patch ?? {}, '공고 다시 읽기')
+  const bad = Object.keys(p).filter((k) => !(REREAD_FIELDS as readonly string[]).includes(k))
+  if (bad.length > 0) throw new ValidationError('공고 다시 읽기', bad.map((k) => ({ path: k, message: `다시 읽기로 고칠 수 있는 칸이 아닙니다(${REREAD_FIELDS.join(', ')})` })))
+  withLock(root, () => {
+    const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
+    const job = validate(s.job, readJson(path), `jobs/${id}.json`)
+    const change = job.change ? { ...job.change, rereadAt: nowIso() } : null
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, change }, by), '공고'))
   })
 }

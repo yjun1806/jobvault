@@ -97,6 +97,8 @@ export function parseRunLog(text: string): LogLine[] {
     } catch {
       continue
     }
+    // 서버가 남긴 기계 단계의 진행 줄
+    if (j.type === 'jobvault' && typeof j.text === 'string') { out.push({ kind: 'tool', text: short(j.text, 300) }); continue }
     out.push(...(typeof j.type === 'string' && (j.type.startsWith('item.') || j.type.startsWith('turn.') || j.type === 'thread.started' || j.type === 'error') ? fromCodex(j) : fromClaude(j)))
   }
   return out

@@ -1,0 +1,125 @@
+// 남은 에이전트 일을 데이터에서 계산한다. 버튼 실행(서버)과 대화 실행(스킬)이 같은 결과를 보도록, 할 일을 프롬프트로 넘기지 않고 여기서 센다.
+//   신규 공고 조사(find-jobs): 검색 인자 정하기 → 대기열 공고 판단 → 새 공고 회사 조사(적합도 상위) → 출퇴근
+//   기존 공고 업데이트(update-jobs): 바뀐 공고 다시 읽기 → 회사 소스 빈자리 → 출퇴근
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { z } from 'zod'
+import * as s from '../shared/schema/index.ts'
+import { abs, readJson } from './store.ts'
+import { loadJobs } from './ops.ts'
+import { listInbox, type InboxItem } from './inbox.ts'
+import { currentPrefsKey } from './prefsKey.ts'
+import { listSkills } from './skills.ts'
+
+export type Task = 'find-jobs' | 'update-jobs'
+
+// 한 실행에서 하는 양. 실제 속도와 사용량을 보고 바꾼다
+export const LIMITS = { companiesPerSource: 15, newJobCompanies: 10, commute: 10, reread: 20, refreshJobs: 80 }
+const DAY = 24 * 60 * 60 * 1000
+
+export type CompanyTodo = { id: string; name: string; skill: string; reason: 'missing' | 'stale' | 'retry' }
+export type Todo = {
+  task: Task
+  queryNeeded: string[] // 검색 인자를 (다시) 정해야 하는 공고 소스
+  manualSources: string[] // 수집 스크립트가 없어 에이전트가 직접 읽는 공고 소스(대화에서 사이트를 돌 때)
+  judge: InboxItem[]
+  reread: { id: string; title: string; fields: string[] }[]
+  companies: CompanyTodo[]
+  companiesLeft: Record<string, number> // 소스마다 이번 상한 뒤에 남은 회사 수
+  commute: { id: string; name: string; address: string }[]
+  agentNeeded: boolean
+}
+
+function readOpt<T>(root: string, rel: string, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }): T | null {
+  const p = abs(root, rel)
+  if (!existsSync(p)) return null
+  const r = schema.safeParse(readJson(p))
+  return r.success ? (r.data as T) : null
+}
+
+function loadCompanies(root: string): s.Company[] {
+  const dir = join(root, 'companies')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => s.company.safeParse(readJson(join(dir, f)))).filter((r) => r.success).map((r) => r.data!)
+}
+
+// 소스 기록: research에 없으면, 그 소스로 남긴 출처(sources[].skill)를 「조사함」으로 본다(예전 데이터)
+function entryOf(c: s.Company, skill: string): { at: string; status: s.ResearchEntry['status']; failures: number } | null {
+  const e = c.research[skill]
+  if (e) return e
+  const src = c.sources.filter((x) => x.skill === skill).map((x) => x.accessedAt).sort().pop()
+  return src ? { at: `${src}T00:00:00+09:00`, status: 'ok', failures: 0 } : null
+}
+
+function needResearch(c: s.Company, skill: string, hot: boolean, now: number): CompanyTodo['reason'] | null {
+  const e = entryOf(c, skill)
+  if (!e) return 'missing'
+  const age = now - Date.parse(e.at)
+  if (e.status === 'ok') return hot && age > 30 * DAY ? 'stale' : null
+  if (e.status === 'not-found') return age > 90 * DAY ? 'stale' : null
+  if (e.status === 'login-required') return 'retry'
+  if (e.status === 'failed') return e.failures < 3 || age > 30 * DAY ? 'retry' : null
+  return null
+}
+
+export function computeTodo(root: string, repoRoot: string, task: Task, opts: { runId?: string | null; skip?: string[] } = {}): Todo {
+  const now = Date.now()
+  const conf = readOpt<s.Sources>(root, 'sources.json', s.sources)
+  const on = (name: string) => conf?.skills[name]?.enabled ?? false
+  const skills = listSkills(repoRoot)
+  const hasScript = (sk: (typeof skills)[number], file: string) => existsSync(join(sk.dir, 'scripts', file))
+  const key = currentPrefsKey(root)
+  const sourceSkills = skills.filter((x) => x.kind === 'source' && on(x.name) && !(opts.skip ?? []).includes(x.name))
+  const companySkills = skills.filter((x) => x.kind === 'company' && on(x.name) && !(opts.skip ?? []).includes(x.name)).map((x) => x.name)
+
+  const queryNeeded = task === 'find-jobs'
+    ? sourceSkills.filter((x) => hasScript(x, 'list.ts') && conf?.skills[x.name]?.query?.prefsKey !== key).map((x) => x.name)
+    : []
+  const manualSources = task === 'find-jobs' ? sourceSkills.filter((x) => !hasScript(x, 'list.ts')).map((x) => x.name) : []
+  const judge = listInbox(root)
+
+  const jobs = loadJobs(root).filter((j) => j.mergedInto === null)
+  const apps = existsSync(join(root, 'applications'))
+    ? readdirSync(join(root, 'applications')).filter((f) => /^A-\d+\.json$/.test(f)).map((f) => readJson(join(root, 'applications', f)) as { jobId?: string | null; companyId?: string; stage?: string })
+    : []
+  const activeApp = new Set(apps.filter((a) => a.stage !== 'closed').map((a) => a.companyId).filter(Boolean) as string[])
+
+  // 바뀐 공고 다시 읽기: 마감일과 마감 여부 말고 다른 칸이 바뀌었고 아직 다시 읽지 않은 것
+  const reread = task === 'update-jobs'
+    ? jobs.filter((j) => j.change && j.change.rereadAt === null && j.change.fields.some((f) => f !== '마감일' && f !== '마감 여부'))
+      .slice(0, LIMITS.reread).map((j) => ({ id: j.id, title: j.title, fields: j.change!.fields }))
+    : []
+
+  // 회사 조사 대상
+  const companies = loadCompanies(root)
+  const byId = new Map(companies.map((c) => [c.id, c]))
+  let pool: { c: s.Company; hot: boolean; rank: number }[]
+  if (task === 'find-jobs') {
+    // 이번 실행에서 새로 더한 공고의 회사 중 적합도 상위
+    const fresh = jobs.filter((j) => opts.runId && j.runId === opts.runId).sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1))
+    const ids = [...new Set(fresh.map((j) => j.companyId))].slice(0, LIMITS.newJobCompanies)
+    pool = ids.map((id, i) => ({ c: byId.get(id)!, hot: true, rank: i })).filter((x) => x.c)
+  } else {
+    const live = jobs.filter((j) => j.triage !== 'skipped' && j.sources.some((x) => x.open))
+    const hotIds = new Set([...live.filter((j) => j.triage === 'interested').map((j) => j.companyId), ...activeApp])
+    const ids = [...new Set(live.map((j) => j.companyId).concat([...activeApp]))]
+    pool = ids.map((id) => ({ c: byId.get(id)!, hot: hotIds.has(id), rank: hotIds.has(id) ? 0 : 1 })).filter((x) => x.c).sort((a, b) => a.rank - b.rank)
+  }
+  const todoCompanies: CompanyTodo[] = []
+  const companiesLeft: Record<string, number> = {}
+  for (const skill of companySkills) {
+    const need = pool.map((p) => ({ p, reason: needResearch(p.c, skill, p.hot, now) })).filter((x) => x.reason)
+    const take = task === 'find-jobs' ? need : need.slice(0, LIMITS.companiesPerSource)
+    for (const x of take) todoCompanies.push({ id: x.p.c.id, name: x.p.c.name, skill, reason: x.reason! })
+    companiesLeft[skill] = need.length - take.length
+  }
+
+  // 출퇴근: 출발지가 있고, 주소는 있는데 시간이 없는 회사
+  const prefs = readOpt<z.infer<typeof s.preferences>>(root, 'profile/preferences.json', s.preferences)
+  const commute = prefs?.commute.from
+    ? pool.map((p) => p.c).filter((c) => c.address.text && !c.commute).slice(0, LIMITS.commute).map((c) => ({ id: c.id, name: c.name, address: c.address.text! }))
+    : []
+
+  const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length + commute.length > 0
+  return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, agentNeeded }
+}

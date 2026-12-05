@@ -36,11 +36,16 @@ describe('filterSeen', () => {
     expect(check(root).issues.filter((i) => i.level === 'error')).toEqual([])
   })
 
-  it('찾는 조건을 고치면 예전 조건으로 뺀 공고를 다시 본다', async () => {
+  it('검색에 쓰는 조건(직무)을 고치면 예전 조건으로 뺀 공고를 다시 본다', () => {
     addSeen(root, [{ url: url(5), skill: 'source-wanted', reason: 'mismatch' }], by)
-    await new Promise((r) => setTimeout(r, 1100)) // updatedAt은 초 단위다
     ops.setSingle(root, 'preferences', prefs(['백엔드 개발']), 'user')
     expect(filterSeen(root, [{ url: url(5) }]).fresh).toHaveLength(1)
+  })
+
+  it('검색에 안 쓰는 조건(출퇴근 한도)만 고치면 뺀 기록을 그대로 쓴다', () => {
+    addSeen(root, [{ url: url(7), skill: 'source-wanted', reason: 'mismatch' }], by)
+    ops.setSingle(root, 'preferences', { ...prefs(['프론트엔드 개발']), commute: { from: '합정역', fromCoords: null, maxMinutes: 40, mode: 'transit' } }, 'user')
+    expect(filterSeen(root, [{ url: url(7) }]).fresh).toHaveLength(0)
   })
 
   it('30일이 지난 뺀 공고는 다시 본다', () => {

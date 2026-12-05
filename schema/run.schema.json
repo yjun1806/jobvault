@@ -43,6 +43,7 @@
       "type": "string",
       "enum": [
         "find-jobs",
+        "update-jobs",
         "research-company",
         "import-resume",
         "commute",
@@ -88,6 +89,26 @@
       "items": {
         "type": "object",
         "properties": {
+          "phase": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "prepare",
+                  "collect",
+                  "refresh",
+                  "judge",
+                  "reread",
+                  "company",
+                  "commute"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skill": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
