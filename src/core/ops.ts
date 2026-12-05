@@ -1,0 +1,366 @@
+// jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { z } from 'zod'
+import * as s from '../shared/schema/index.ts'
+import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
+import { normalizeUrl, normalizeTitle, similarTitles } from './normalize.ts'
+
+export class ValidationError extends Error {
+  readonly issues: { path: string; message: string }[]
+  constructor(what: string, issues: { path: string; message: string }[]) {
+    super(`${what}: 규격에 맞지 않아 쓰지 않았습니다`)
+    this.issues = issues
+  }
+}
+
+function validate<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+  const r = schema.safeParse(value)
+  if (!r.success) {
+    throw new ValidationError(what, r.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
+  }
+  return r.data
+}
+
+function nextNumber(root: string, dir: string, re: RegExp): number {
+  const p = join(root, dir)
+  if (!existsSync(p)) return 1
+  const nums = readdirSync(p).map((f) => re.exec(f)?.[1]).filter((x): x is string => x !== undefined).map(Number)
+  return nums.length === 0 ? 1 : Math.max(...nums) + 1
+}
+
+const pad4 = (n: number) => String(n).padStart(4, '0')
+
+function stamp(by: string) {
+  const t = nowIso()
+  return { schemaVersion: s.SCHEMA_VERSION, createdAt: t, updatedAt: t, updatedBy: by }
+}
+
+function touch<T extends { updatedAt: string; updatedBy: string }>(value: T, by: string): T {
+  return { ...value, updatedAt: nowIso(), updatedBy: by }
+}
+
+// 패치는 맨 위 필드 단위로 덮는다. 메타와 id는 바꿀 수 없다
+const LOCKED = new Set(['schemaVersion', 'createdAt', 'updatedAt', 'updatedBy', 'id'])
+function applyPatch<T extends object>(current: T, patch: Record<string, unknown>): T {
+  const bad = Object.keys(patch).filter((k) => LOCKED.has(k))
+  if (bad.length > 0) throw new ValidationError('패치', bad.map((k) => ({ path: k, message: '이 필드는 바꿀 수 없습니다' })))
+  return { ...current, ...patch }
+}
+
+const patchSchema = z.record(z.string(), z.unknown())
+
+// ---------------------------------------------------------------- 회사
+
+export const companyInput = z.object({
+  id: s.companyId,
+  name: s.nonEmpty,
+}).catchall(z.unknown())
+
+const emptyVerdict = { value: 'unknown' as const, why: '', sourceUrls: [] as string[] }
+
+export function upsertCompany(root: string, input: unknown, by: string): { action: 'created' | 'updated'; id: string } {
+  const head = validate(companyInput, input, '회사 입력')
+  return withLock(root, () => {
+    const path = abs(root, `companies/${head.id}.json`)
+    if (existsSync(path)) {
+      const current = validate(s.company, readJson(path), `companies/${head.id}.json`)
+      const { id: _id, ...rest } = head
+      const next = touch(applyPatch(current, rest), by)
+      writeJsonAtomic(path, validate(s.company, next, '회사'))
+      return { action: 'updated' as const, id: head.id }
+    }
+    const fresh = {
+      ...stamp(by),
+      aliases: [], homepage: null, industry: [], size: { employees: null, asOf: null }, funding: null, founded: null,
+      address: { text: null, coords: null }, summary: '',
+      verdicts: { growth: emptyVerdict, reputation: emptyVerdict, benefits: emptyVerdict },
+      pros: [], cons: [], askInInterview: [], commute: null, sources: [], researchedAt: null,
+      ...head,
+    }
+    writeJsonAtomic(path, validate(s.company, fresh, '회사'))
+    return { action: 'created' as const, id: head.id }
+  })
+}
+
+// ---------------------------------------------------------------- 공고
+
+export const jobInput = z.strictObject({
+  title: s.nonEmpty,
+  companyId: s.companyId,
+  companyName: z.string().optional(), // 회사 파일이 없으면 이 이름으로 만든다
+  source: z.strictObject({
+    skill: s.skillName,
+    site: s.nonEmpty,
+    url: s.webUrl,
+    postingId: z.string().nullable().default(null),
+  }),
+  employmentType: s.job.shape.employmentType.default('unknown'),
+  experience: s.job.shape.experience.default({ min: null, max: null, any: false, newGradOk: false }),
+  location: s.job.shape.location.default({ text: '', coords: null }),
+  remote: s.job.shape.remote.default('unknown'),
+  salaryText: z.string().nullable().default(null),
+  stack: z.array(s.nonEmpty).default([]),
+  summary: z.string().default(''),
+  requirements: z.array(s.nonEmpty).default([]),
+  preferred: z.array(s.nonEmpty).default([]),
+  deadline: s.job.shape.deadline.default({ date: null, rolling: false }),
+  fit: s.fit.nullable().default(null),
+  runId: s.runId.nullable().default(null),
+})
+
+export type AddJobResult = {
+  action: 'created' | 'source-added' | 'seen' | 'created-possible-duplicate'
+  id: string
+  duplicates?: string[]
+}
+
+function loadJobs(root: string): s.Job[] {
+  const dir = join(root, 'jobs')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => /^J-\d{4,}\.json$/.test(f))
+    .map((f) => validate(s.job, readJson(join(dir, f)), `jobs/${f}`))
+}
+
+export function addJob(root: string, input: unknown, by: string): AddJobResult {
+  const inp = validate(jobInput, input, '공고 입력')
+  if (!existsSync(abs(root, `companies/${inp.companyId}.json`))) {
+    if (!inp.companyName) {
+      throw new ValidationError('공고 입력', [{ path: 'companyId', message: `회사 ${inp.companyId}가 없습니다. companyName을 함께 주거나 jv company upsert로 먼저 만드세요` }])
+    }
+    upsertCompany(root, { id: inp.companyId, name: inp.companyName }, by)
+  }
+
+  return withLock(root, () => {
+    const t = nowIso()
+    const jobs = loadJobs(root).filter((j) => j.mergedInto === null)
+    const key = normalizeUrl(inp.source.url)
+    const sameSource = (src: s.JobSource) =>
+      normalizeUrl(src.url) === key || (inp.source.postingId !== null && src.skill === inp.source.skill && src.postingId === inp.source.postingId)
+
+    // 1. 같은 원문 → 이미 있는 공고. 마지막 확인 시각만 고친다
+    const seen = jobs.find((j) => j.sources.some(sameSource))
+    if (seen) {
+      const next = touch({ ...seen, sources: seen.sources.map((src) => (sameSource(src) ? { ...src, lastSeenAt: t, open: true } : src)) }, by)
+      writeJsonAtomic(abs(root, `jobs/${seen.id}.json`), validate(s.job, next, '공고'))
+      return { action: 'seen' as const, id: seen.id }
+    }
+
+    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true }
+    const sameCompany = jobs.filter((j) => j.companyId === inp.companyId)
+
+    // 2. 같은 회사, 같은 직무명 → 출처만 더한다
+    const sameTitle = sameCompany.find((j) => normalizeTitle(j.title) === normalizeTitle(inp.title))
+    if (sameTitle) {
+      const merged = {
+        ...sameTitle,
+        sources: [...sameTitle.sources, newSource],
+        // 비어 있던 칸만 새 출처의 내용으로 채운다
+        summary: sameTitle.summary || inp.summary,
+        salaryText: sameTitle.salaryText ?? inp.salaryText,
+        stack: sameTitle.stack.length > 0 ? sameTitle.stack : inp.stack,
+        requirements: sameTitle.requirements.length > 0 ? sameTitle.requirements : inp.requirements,
+        preferred: sameTitle.preferred.length > 0 ? sameTitle.preferred : inp.preferred,
+        deadline: earlierDeadline(sameTitle.deadline, inp.deadline),
+      }
+      writeJsonAtomic(abs(root, `jobs/${sameTitle.id}.json`), validate(s.job, touch(merged, by), '공고'))
+      return { action: 'source-added' as const, id: sameTitle.id }
+    }
+
+    // 3. 같은 회사, 비슷한 직무명 → 새로 만들되 중복 후보로 표시한다. 합칠지는 사람이 정한다
+    const similar = sameCompany.filter((j) => similarTitles(j.title, inp.title)).map((j) => j.id)
+    const id = `J-${pad4(nextNumber(root, 'jobs', /^J-(\d{4,})\.json$/))}`
+    const { companyName: _n, source: _s, ...fields } = inp
+    const fresh = {
+      ...stamp(by),
+      id,
+      ...fields,
+      sources: [newSource],
+      triage: 'new' as const,
+      note: '',
+      possibleDuplicateOf: similar,
+      mergedInto: null,
+    }
+    writeJsonAtomic(abs(root, `jobs/${id}.json`), validate(s.job, fresh, '공고'))
+    return similar.length > 0
+      ? { action: 'created-possible-duplicate' as const, id, duplicates: similar }
+      : { action: 'created' as const, id }
+  })
+}
+
+function earlierDeadline(a: s.Job['deadline'], b: s.Job['deadline']): s.Job['deadline'] {
+  if (a.date && b.date) return { date: a.date < b.date ? a.date : b.date, rolling: false }
+  if (a.date) return a
+  if (b.date) return b
+  return { date: null, rolling: a.rolling || b.rolling }
+}
+
+export function setJob(root: string, id: string, patch: unknown, by: string): void {
+  const p = validate(patchSchema, patch, '공고 패치')
+  withLock(root, () => {
+    const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
+    const current = validate(s.job, readJson(path), `jobs/${id}.json`)
+    writeJsonAtomic(path, validate(s.job, touch(applyPatch(current, p), by), '공고'))
+  })
+}
+
+const TRIAGE_RANK = { new: 0, skipped: 1, later: 2, interested: 3 } as const
+
+// absorb를 keep에 합친다. absorb 파일은 mergedInto만 남기고 그대로 둔다(지원 기록의 공고 id가 깨지지 않게)
+export function mergeJobs(root: string, keepId: string, absorbId: string, by: string): void {
+  if (keepId === absorbId) throw new ValidationError('합치기', [{ path: '', message: '같은 공고끼리는 합칠 수 없습니다' }])
+  withLock(root, () => {
+    const kp = abs(root, `jobs/${validate(s.jobId, keepId, '공고 id')}.json`)
+    const ap = abs(root, `jobs/${validate(s.jobId, absorbId, '공고 id')}.json`)
+    if (!existsSync(kp) || !existsSync(ap)) throw new ValidationError('합치기', [{ path: '', message: '두 공고 중 없는 것이 있습니다' }])
+    const keep = validate(s.job, readJson(kp), keepId)
+    const absorb = validate(s.job, readJson(ap), absorbId)
+    if (absorb.mergedInto !== null) throw new ValidationError('합치기', [{ path: 'mergedInto', message: `${absorbId}는 이미 ${absorb.mergedInto}에 합쳐졌습니다` }])
+    const keys = new Set(keep.sources.map((x) => normalizeUrl(x.url)))
+    const sources = [...keep.sources, ...absorb.sources.filter((x) => !keys.has(normalizeUrl(x.url)))]
+    const triage = TRIAGE_RANK[absorb.triage] > TRIAGE_RANK[keep.triage] ? absorb.triage : keep.triage
+    const note = [keep.note, absorb.note].filter((n) => n.trim().length > 0).join('\n')
+    const fit = keep.fit && absorb.fit ? (keep.fit.score >= absorb.fit.score ? keep.fit : absorb.fit) : (keep.fit ?? absorb.fit)
+    const nextKeep = touch({
+      ...keep, sources, triage, note, fit,
+      deadline: earlierDeadline(keep.deadline, absorb.deadline),
+      possibleDuplicateOf: keep.possibleDuplicateOf.filter((x) => x !== absorbId),
+    }, by)
+    const nextAbsorb = touch({ ...absorb, mergedInto: keepId, possibleDuplicateOf: [] }, by)
+    writeJsonAtomic(kp, validate(s.job, nextKeep, '공고'))
+    writeJsonAtomic(ap, validate(s.job, nextAbsorb, '공고'))
+
+    // 흡수된 공고를 가리키던 지원 기록은 남은 공고로 옮긴다
+    const adir = join(root, 'applications')
+    if (existsSync(adir)) {
+      for (const f of readdirSync(adir).filter((x) => /^A-\d{4,}\.json$/.test(x))) {
+        const p = join(adir, f)
+        const app = validate(s.application, readJson(p), `applications/${f}`)
+        if (app.jobId === absorbId) writeJsonAtomic(p, validate(s.application, touch({ ...app, jobId: keepId }, by), '지원'))
+      }
+    }
+  })
+}
+
+// ---------------------------------------------------------------- 지원
+
+export const applicationInput = z.object({
+  companyId: s.companyId,
+  title: s.nonEmpty,
+}).catchall(z.unknown())
+
+export function addApplication(root: string, input: unknown, by: string): { id: string } {
+  const head = validate(applicationInput, input, '지원 입력')
+  return withLock(root, () => {
+    const id = `A-${pad4(nextNumber(root, 'applications', /^A-(\d{4,})\.json$/))}`
+    const fresh = {
+      ...stamp(by),
+      id,
+      jobId: null, stage: 'preparing', stageNote: '', appliedAt: null, channel: null, contact: null, expectedSalary: null,
+      documents: [], events: [], next: null, result: null, retro: null,
+      ...head,
+    }
+    writeJsonAtomic(abs(root, `applications/${id}.json`), validate(s.application, fresh, '지원'))
+    return { id }
+  })
+}
+
+export function setApplication(root: string, id: string, patch: unknown, by: string): void {
+  const p = validate(patchSchema, patch, '지원 패치')
+  withLock(root, () => {
+    const path = abs(root, `applications/${validate(s.applicationId, id, '지원 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('지원', [{ path: 'id', message: `지원 ${id}가 없습니다` }])
+    const current = validate(s.application, readJson(path), `applications/${id}.json`)
+    writeJsonAtomic(path, validate(s.application, touch(applyPatch(current, p), by), '지원'))
+  })
+}
+
+// ---------------------------------------------------------------- 실행 기록
+
+function runIdNow(root: string): string {
+  const t = nowIso()
+  const base = `RUN-${t.slice(0, 10).replaceAll('-', '')}-${t.slice(11, 19).replaceAll(':', '')}`
+  let id = base
+  for (let n = 2; existsSync(join(root, 'runs', `${id}.json`)); n++) id = `${base}-${n}`
+  return id
+}
+
+export function startRun(root: string, opts: { mode: string; agent: string; task: string; skills: string[] }, by: string): { id: string } {
+  return withLock(root, () => {
+    const id = runIdNow(root)
+    const fresh = {
+      ...stamp(by),
+      id,
+      mode: opts.mode,
+      agent: opts.agent,
+      task: opts.task,
+      skills: opts.skills,
+      status: 'running',
+      startedAt: nowIso(),
+      finishedAt: null,
+      steps: opts.skills.map((skill) => ({ skill, status: 'pending', added: 0, updated: 0, note: '' })),
+      errors: [],
+    }
+    writeJsonAtomic(abs(root, `runs/${id}.json`), validate(s.run, fresh, '실행'))
+    return { id }
+  })
+}
+
+export function stepRun(root: string, id: string, step: { skill: string; status: string; added?: number; updated?: number; note?: string }, by: string): void {
+  withLock(root, () => {
+    const path = abs(root, `runs/${validate(s.runId, id, '실행 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('실행', [{ path: 'id', message: `실행 ${id}가 없습니다` }])
+    const run = validate(s.run, readJson(path), `runs/${id}.json`)
+    const exists = run.steps.some((x) => x.skill === step.skill)
+    const merged = { skill: step.skill, status: step.status, added: step.added ?? 0, updated: step.updated ?? 0, note: step.note ?? '' }
+    const steps = exists
+      ? run.steps.map((x) => (x.skill === step.skill ? { ...x, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined)) } : x))
+      : [...run.steps, merged]
+    writeJsonAtomic(path, validate(s.run, touch({ ...run, steps }, by), '실행'))
+  })
+}
+
+export function finishRun(root: string, id: string, status: s.Run['status'], errors: string[], by: string): void {
+  withLock(root, () => {
+    const path = abs(root, `runs/${validate(s.runId, id, '실행 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('실행', [{ path: 'id', message: `실행 ${id}가 없습니다` }])
+    const run = validate(s.run, readJson(path), `runs/${id}.json`)
+    const next = touch({ ...run, status, finishedAt: nowIso(), errors: [...run.errors, ...errors] }, by)
+    writeJsonAtomic(path, validate(s.run, next, '실행'))
+  })
+}
+
+// ---------------------------------------------------------------- 지켜볼 회사
+
+export function addWatch(root: string, entry: { name: string; careersUrl: string | null; companyId: string | null }, by: string): { action: 'added' | 'exists' } {
+  return withLock(root, () => {
+    const path = abs(root, 'watchlist.json')
+    const current = existsSync(path)
+      ? validate(s.watchlist, readJson(path), 'watchlist.json')
+      : { ...stamp(by), companies: [] }
+    if (current.companies.some((c) => c.name === entry.name)) return { action: 'exists' as const }
+    const kind = guessCareersKind(entry.careersUrl)
+    const next = touch({ ...current, companies: [...current.companies, { ...entry, kind, lastCheckedAt: null }] }, by)
+    writeJsonAtomic(path, validate(s.watchlist, next, '지켜볼 회사'))
+    return { action: 'added' as const }
+  })
+}
+
+function guessCareersKind(url: string | null): 'greeting' | 'greenhouse' | 'lever' | 'own' | 'unknown' {
+  if (!url) return 'unknown'
+  if (/greetinghr\.com/.test(url)) return 'greeting'
+  if (/greenhouse\.io/.test(url)) return 'greenhouse'
+  if (/lever\.co/.test(url)) return 'lever'
+  return 'own'
+}
+
+// ---------------------------------------------------------------- 처음 만들기
+
+export function initVault(root: string): { created: boolean } {
+  const marker = join(root, '.jobvault')
+  if (existsSync(marker)) return { created: false }
+  writeJsonAtomic(marker, { schemaVersion: s.SCHEMA_VERSION })
+  return { created: true }
+}

@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import * as ops from '../src/core/ops.ts'
+import { check } from '../src/core/check.ts'
+
+let root: string
+const by = 'agent:test'
+const read = (rel: string) => JSON.parse(readFileSync(join(root, rel), 'utf8'))
+
+const wanted = (n: number, title = '프론트엔드 개발자') => ({
+  title,
+  companyId: 'noeul-labs',
+  companyName: '노을랩스',
+  source: { skill: 'source-wanted', site: '원티드', url: `https://www.wanted.co.kr/wd/${n}` },
+})
+
+beforeEach(() => {
+  root = join(mkdtempSync(join(tmpdir(), 'jv-')), 'data')
+  ops.initVault(root)
+})
+
+describe('addJob: 같은 공고 알아보기', () => {
+  it('처음 보는 공고는 새로 만들고 회사도 만든다', () => {
+    expect(ops.addJob(root, wanted(1), by)).toEqual({ action: 'created', id: 'J-0001' })
+    expect(read('companies/noeul-labs.json').name).toBe('노을랩스')
+    expect(read('jobs/J-0001.json').triage).toBe('new')
+  })
+
+  it('같은 원문 주소면 이미 있는 공고로 보고 새로 만들지 않는다', () => {
+    ops.addJob(root, wanted(1), by)
+    const again = { ...wanted(1), source: { ...wanted(1).source, url: 'https://wanted.co.kr/wd/1/?utm_source=x' } }
+    expect(ops.addJob(root, again, by)).toEqual({ action: 'seen', id: 'J-0001' })
+    expect(read('jobs/J-0001.json').sources).toHaveLength(1)
+  })
+
+  it('다른 사이트의 같은 회사, 같은 직무명은 출처만 더한다', () => {
+    ops.addJob(root, wanted(1, '[경력] 프론트엔드 개발자 (React)'), by)
+    const r = ops.addJob(root, { title: '프론트엔드 개발자', companyId: 'noeul-labs', source: { skill: 'source-groupby', site: '그룹바이', url: 'https://groupby.kr/positions/9' } }, by)
+    expect(r).toEqual({ action: 'source-added', id: 'J-0001' })
+    expect(read('jobs/J-0001.json').sources.map((s: { site: string }) => s.site)).toEqual(['원티드', '그룹바이'])
+  })
+
+  it('직무명이 비슷하기만 하면 새로 만들고 중복 후보로 적는다', () => {
+    ops.addJob(root, wanted(1, '프론트엔드 개발자'), by)
+    const r = ops.addJob(root, { title: 'Frontend Engineer', companyId: 'noeul-labs', source: { skill: 'source-saramin', site: '사람인', url: 'https://saramin.co.kr/x?rec_idx=1' } }, by)
+    expect(r).toEqual({ action: 'created-possible-duplicate', id: 'J-0002', duplicates: ['J-0001'] })
+  })
+
+  it('회사가 없고 이름도 없으면 쓰지 않는다', () => {
+    const { companyName: _n, ...noName } = wanted(1)
+    expect(() => ops.addJob(root, { ...noName, companyId: 'ghost' }, by)).toThrow(ops.ValidationError)
+  })
+
+  it('규격에 없는 필드를 주면 쓰지 않는다', () => {
+    expect(() => ops.addJob(root, { ...wanted(1), salary: 5000 }, by)).toThrow(ops.ValidationError)
+  })
+})
+
+describe('mergeJobs', () => {
+  it('출처, 판단, 메모를 합치고 흡수된 공고는 mergedInto만 남긴다. 지원 기록도 옮긴다', () => {
+    ops.addJob(root, wanted(1, '프론트엔드 개발자'), by)
+    ops.addJob(root, { title: 'Frontend Engineer', companyId: 'noeul-labs', source: { skill: 'source-saramin', site: '사람인', url: 'https://saramin.co.kr/x?rec_idx=1' } }, by)
+    ops.setJob(root, 'J-0002', { triage: 'interested', note: '사람인 쪽 메모' }, by)
+    const { id } = ops.addApplication(root, { companyId: 'noeul-labs', title: 'Frontend Engineer', jobId: 'J-0002' }, by)
+    ops.mergeJobs(root, 'J-0001', 'J-0002', by)
+    const keep = read('jobs/J-0001.json')
+    expect(keep.sources).toHaveLength(2)
+    expect(keep.triage).toBe('interested')
+    expect(keep.note).toBe('사람인 쪽 메모')
+    expect(read('jobs/J-0002.json').mergedInto).toBe('J-0001')
+    expect(read(`applications/${id}.json`).jobId).toBe('J-0001')
+    expect(check(root).issues.filter((i) => i.level === 'error')).toEqual([])
+  })
+})
+
+describe('check', () => {
+  it('정상 데이터는 통과한다', () => {
+    ops.addJob(root, wanted(1), by)
+    expect(check(root).issues).toEqual([])
+  })
+
+  it('정해진 자리가 아닌 파일, 깨진 JSON, 파일 이름과 다른 id를 잡는다', () => {
+    ops.addJob(root, wanted(1), by)
+    writeFileSync(join(root, 'memo.txt'), 'x')
+    writeFileSync(join(root, 'jobs/J-0005.json'), '{"a": ')
+    const j = read('jobs/J-0001.json')
+    writeFileSync(join(root, 'jobs/J-0007.json'), JSON.stringify(j))
+    const msgs = check(root).issues.map((i) => `${i.file}:${i.message}`)
+    expect(msgs.some((m) => m.startsWith('memo.txt:정해진 자리가 아닌'))).toBe(true)
+    expect(msgs.some((m) => m.startsWith('jobs/J-0005.json:JSON 문법'))).toBe(true)
+    expect(msgs.some((m) => m.startsWith('jobs/J-0007.json:파일 이름'))).toBe(true)
+  })
+
+  it('에이전트가 직접 쓴 틀린 값(점수 범위, 근거 없는 적합도)을 잡는다', () => {
+    ops.addJob(root, wanted(1), by)
+    const j = read('jobs/J-0001.json')
+    writeFileSync(join(root, 'jobs/J-0001.json'), JSON.stringify({ ...j, fit: { score: 130, reasons: [], gaps: [], scoredAt: j.createdAt } }))
+    const paths = check(root).issues.map((i) => i.path)
+    expect(paths).toContain('fit.score')
+    expect(paths).toContain('fit.reasons')
+  })
+
+  it('없는 회사를 가리키는 공고, 두 공고에 같은 원문 주소를 잡는다', () => {
+    ops.addJob(root, wanted(1), by)
+    ops.addJob(root, wanted(2, '백엔드 개발자'), by)
+    const j2 = read('jobs/J-0002.json')
+    writeFileSync(join(root, 'jobs/J-0002.json'), JSON.stringify({ ...j2, companyId: 'ghost', sources: read('jobs/J-0001.json').sources }))
+    const msgs = check(root).issues.map((i) => i.message)
+    expect(msgs.some((m) => m.includes('회사 ghost'))).toBe(true)
+    expect(msgs.some((m) => m.includes('같은 원문 주소가 공고 J-0001'))).toBe(true)
+  })
+
+  it('지원 상태 규칙: 끝났는데 결과가 없거나, 지원했는데 지원일이 없으면 오류', () => {
+    ops.addJob(root, wanted(1), by)
+    const { id } = ops.addApplication(root, { companyId: 'noeul-labs', title: '프론트엔드 개발자' }, by)
+    expect(() => ops.setApplication(root, id, { stage: 'applied' }, by)).not.toThrow() // 규격 자체는 맞다
+    const msgs = check(root).issues.map((i) => i.message)
+    expect(msgs).toContain('지원한 뒤 단계인데 지원일이 없습니다')
+    ops.setApplication(root, id, { stage: 'closed', appliedAt: '2026-12-01' }, by)
+    expect(check(root).issues.map((i) => i.message)).toContain('끝난 지원인데 결과가 없습니다')
+  })
+
+  it('판단을 내린 회사 평가에 출처가 없으면 쓰지 않는다', () => {
+    ops.upsertCompany(root, { id: 'soop-medi', name: '숲메디' }, by)
+    expect(() => ops.upsertCompany(root, {
+      id: 'soop-medi', name: '숲메디',
+      verdicts: { growth: { value: 'good', why: '투자 유치', sourceUrls: [] }, reputation: { value: 'unknown', why: '', sourceUrls: [] }, benefits: { value: 'unknown', why: '', sourceUrls: [] } },
+    }, by)).toThrow(ops.ValidationError)
+  })
+
+  it('낸 서류 사본이 폴더에 없으면 오류, 있으면 통과', () => {
+    ops.addJob(root, wanted(1), by)
+    const { id } = ops.addApplication(root, { companyId: 'noeul-labs', title: '프론트엔드 개발자' }, by)
+    ops.setApplication(root, id, { stage: 'applied', appliedAt: '2026-12-01', documents: [{ kind: 'resume', label: '기본 이력서', resumeId: null, file: 'resume.pdf', submittedAt: '2026-12-01' }] }, by)
+    expect(check(root).issues.map((i) => i.path)).toContain('documents.0.file')
+    mkdirSync(join(root, 'applications', id), { recursive: true })
+    writeFileSync(join(root, 'applications', id, 'resume.pdf'), 'pdf')
+    expect(check(root).issues).toEqual([])
+  })
+})
+
+describe('run', () => {
+  it('시작, 단계, 끝을 기록한다', () => {
+    const { id } = ops.startRun(root, { mode: 'interactive', agent: 'claude-code', task: 'find-jobs', skills: ['source-wanted'] }, by)
+    ops.stepRun(root, id, { skill: 'source-wanted', status: 'done', added: 3 }, by)
+    ops.finishRun(root, id, 'done', [], by)
+    const run = read(`runs/${id}.json`)
+    expect(run.status).toBe('done')
+    expect(run.steps[0]).toMatchObject({ skill: 'source-wanted', status: 'done', added: 3 })
+  })
+})

@@ -1,0 +1,28 @@
+{
+  "name": "jobvault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "내 에이전트가 공고를 찾고 정리하는, 내 컴퓨터에만 남는 취업 준비 도구",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "jv": "node src/cli/jv.ts",
+    "check": "node src/cli/jv.ts check",
+    "schema": "node scripts/gen-schema.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepare": "node scripts/git/install-hooks.ts"
+  },
+  "dependencies": {
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

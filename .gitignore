@@ -1,0 +1,14 @@
+# 내 데이터. 절대 올리지 않는다
+/data/
+/data.backup-*/
+
+node_modules/
+dist/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# 사용자가 고쳐 쓰는 스킬
+/.agents/skills.local/

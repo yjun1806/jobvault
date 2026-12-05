@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm jv:*)",
+      "Bash(pnpm -s jv:*)",
+      "Bash(pnpm check:*)",
+      "Bash(ego-browser:*)"
+    ],
+    "deny": [
+      "Edit(data/**)",
+      "Write(data/**)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/hooks/post-tool-check.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}
