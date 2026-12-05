@@ -31,12 +31,18 @@ export function subscriptionEnv(extra: Record<string, string>): NodeJS.ProcessEn
   return env
 }
 
+// 로그인 정보의 요금제 값(max, ultra, plus …)을 화면에 보일 이름으로. 값이 새로 생겨도 그대로 보인다
+function planName(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  return raw.split(/[_\s-]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+}
+
 function claudeAuth(): { auth: AgentAuth; plan: string | null } {
   const r = spawnSync('claude', ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 15_000, env: subscriptionEnv({}) })
   try {
     const j = JSON.parse(r.stdout ?? '') as { loggedIn?: boolean; authMethod?: string; subscriptionType?: string | null }
     if (!j.loggedIn) return { auth: 'logged-out', plan: null }
-    if (j.authMethod === 'claude.ai') return { auth: 'subscription', plan: j.subscriptionType ?? null }
+    if (j.authMethod === 'claude.ai') return { auth: 'subscription', plan: planName(j.subscriptionType) }
     return { auth: 'api-key', plan: null }
   } catch {
     return { auth: 'unknown', plan: null }
@@ -50,7 +56,7 @@ function codexAuth(): { auth: AgentAuth; plan: string | null } {
     const plan = codexPlan()
     // 무료 ChatGPT 계정은 Codex 모델을 쓸 수 없다
     if (plan === 'free') return { auth: 'free-plan', plan }
-    return { auth: 'subscription', plan: plan ? `ChatGPT ${plan}` : 'ChatGPT' }
+    return { auth: 'subscription', plan: plan ? `ChatGPT ${planName(plan)}` : 'ChatGPT' }
   }
   if (/api key/i.test(out)) return { auth: 'api-key', plan: null }
   if (/not logged in/i.test(out) || r.status !== 0) return { auth: 'logged-out', plan: null }
