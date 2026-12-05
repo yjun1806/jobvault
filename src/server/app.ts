@@ -70,6 +70,9 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
   if (existsSync(opts.webDir)) {
     app.use('/assets/*', serveStatic({ root: opts.webDir }))
     app.use('/fonts/*', serveStatic({ root: opts.webDir }))
+    // 없는 화면 파일은 404로 답한다(첫 페이지 HTML을 돌려주면 브라우저가 스크립트로 읽다가 화면이 하얘진다)
+    app.get('/assets/*', (c) => c.text('not found', 404))
+    app.get('/fonts/*', (c) => c.text('not found', 404))
     const index = join(opts.webDir, 'index.html')
     app.get('*', (c) => c.html(readFileSync(index, 'utf8')))
   } else {

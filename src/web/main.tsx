@@ -25,10 +25,27 @@ import { ApplicationDetail } from './pages/ApplicationDetail.tsx'
 import { Profile } from './pages/Profile.tsx'
 import { Sources } from './pages/Sources.tsx'
 import { Onboarding } from './pages/Onboarding.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { RunProvider, RunPanel, useRunAgent } from './components/Run.tsx'
 
 // 지도는 무거워서 열 때만 불러온다
-const MapPage = lazy(() => import('./pages/MapPage.tsx').then((m) => ({ default: m.MapPage })))
+// 화면을 다시 빌드하면 예전 창이 찾는 지도 화면 파일이 없어진다. 그때는 새 코드를 받도록 한 번 새로고침한다
+const MapPage = lazy(() => import('./pages/MapPage.tsx').then((m) => ({ default: m.MapPage })).catch((e: unknown) => {
+  reloadOnceForNewBuild()
+  throw e
+}))
+
+function reloadOnceForNewBuild() {
+  const key = 'jobvault:reloaded-for-build'
+  const last = Number(sessionStorage.getItem(key) ?? 0)
+  if (Date.now() - last < 30_000) return // 방금 새로고침했는데도 안 되면 되풀이하지 않는다
+  sessionStorage.setItem(key, String(Date.now()))
+  window.location.reload()
+}
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault()
+  reloadOnceForNewBuild()
+})
 
 const TITLES: Record<string, string> = {
   today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '찾는 조건',
@@ -79,7 +96,7 @@ function App() {
     <RunProvider state={store.state}>
       <Shell page={page} title={TITLES[page]} state={store.state} live={store.live}>
         {store.state ? <RunPanel state={store.state} /> : null}
-        {body}
+        <ErrorBoundary key={page}>{body}</ErrorBoundary>
       </Shell>
     </RunProvider>
   )
