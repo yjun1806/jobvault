@@ -65,7 +65,7 @@ export function Shell({ page, title, state, live, dock, children }: { page: stri
           <ResearchButtons />
         </header>
         {errors.length > 0 ? (
-          <div style={{ padding: 'var(--space-16) var(--space-32) 0' }}>
+          <div style={{ padding: 'var(--space-16) var(--app-gutter) 0' }}>
             <div className="ui-alert ui-alert--danger" role="alert">
               <WarningCircle size={20} aria-hidden />
               <div className="ui-alert__body">

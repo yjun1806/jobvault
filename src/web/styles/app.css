@@ -8,11 +8,11 @@
   .app { display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh; background: var(--bg); color: var(--text); }
   .app-side { flex: 1 1 232px; max-width: 100%; background: var(--bg-subtle); border-right: 1px solid var(--border); }
   .app-side .ui-sidebar { min-height: 100%; }
-  .app-body { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; }
-  .app-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-32); border-bottom: 1px solid var(--border); background: var(--surface); }
+  .app-body { --app-col: 1440px; --app-gutter: max(var(--space-32), calc((100% - var(--app-col)) / 2 + var(--space-32))); flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; }
+  .app-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--app-gutter); border-bottom: 1px solid var(--border); background: var(--surface); }
   .app-top__title { margin: 0; font: 600 16px/24px var(--font-display); letter-spacing: -0.01em; }
   .app-top__spacer { flex: 1; }
-  .app-main { flex: 1 0 auto; padding: var(--space-32); display: flex; flex-direction: column; gap: var(--space-32); max-width: 1200px; width: 100%; box-sizing: border-box; }
+  .app-main { flex: 1 0 auto; padding: var(--space-32); display: flex; flex-direction: column; gap: var(--space-32); max-width: var(--app-col); margin-inline: auto; width: 100%; box-sizing: border-box; }
 
   /* 상표 */
   .app-brand { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-16) var(--space-12) var(--space-20); }
@@ -246,8 +246,9 @@
   .app-dock { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; flex-direction: column; background: var(--surface-raised); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06); }
   .app-dock__progress { height: 3px; background: var(--border); }
   .app-dock__progress::before { content: ""; display: block; height: 100%; width: calc(var(--_v) * 100%); background: var(--accent); transition: width var(--duration-medium) var(--ease-smooth-out); }
-  .app-dock__detail { display: flex; flex-direction: column; gap: var(--space-16); max-height: min(60vh, 560px); overflow-y: auto; padding: var(--space-16) var(--space-32) var(--space-8); border-bottom: 1px solid var(--border); }
-  .app-dock__bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--space-24) var(--space-8) var(--space-16); }
+  .app-dock__detail { display: flex; flex-direction: column; gap: var(--space-16); max-height: min(60vh, 560px); overflow-y: auto; padding: var(--space-16) var(--app-gutter) var(--space-8); border-bottom: 1px solid var(--border); }
+  .app-dock__bar { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8) var(--app-gutter); }
+  .app-dock__bar > .app-dock__toggle { margin-left: calc(-1 * var(--space-16)); }
   .app-dock__toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-6) var(--space-12) var(--space-6) var(--space-16); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
   .app-dock__toggle:hover { background: var(--surface-hover); }
   .app-dock__toggle:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
