@@ -1,4 +1,4 @@
-// 나, 찾는 조건 입력. 처음 설정과 내 프로필이 함께 쓴다
+// 나, 찾는 조건 입력. 처음 설정과 찾는 조건 화면이 함께 쓴다
 import { useState } from 'react'
 import type { Me, Preferences } from '../lib/types.ts'
 import { api } from '../lib/api.ts'
@@ -18,7 +18,7 @@ const strip = <T extends object>(v: T) => {
   return rest
 }
 
-export function MeForm({ me, onSaved, onBack, submitLabel = '저장' }: { me?: Me; onSaved?: () => void; onBack?: () => void; submitLabel?: string }) {
+export function MeForm({ me, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { me?: Me; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
   const [v, setV] = useState<MeBody>(me ? (strip(me) as MeBody) : emptyMe)
   const save = useSave()
   return (
@@ -31,7 +31,7 @@ export function MeForm({ me, onSaved, onBack, submitLabel = '저장' }: { me?: M
       <TextInput label="한 줄 소개" optional value={v.headline} onChange={(headline) => setV({ ...v, headline })} placeholder="예: 프론트엔드 개발 2년 차" />
       <ListInput label="기술" wide value={v.skills} onChange={(skills) => setV({ ...v, skills })} />
       <div className="app-form__wide app-toolbar">
-        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>이전</button> : null}
+        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>{backLabel}</button> : null}
         <button type="submit" className="ui-btn ui-btn--primary" disabled={!v.name.trim()}>{submitLabel}</button>
         <SaveStatus state={save.state} />
       </div>
@@ -39,7 +39,7 @@ export function MeForm({ me, onSaved, onBack, submitLabel = '저장' }: { me?: M
   )
 }
 
-export function PreferencesForm({ prefs, onSaved, onBack, submitLabel = '저장' }: { prefs?: Preferences; onSaved?: () => void; onBack?: () => void; submitLabel?: string }) {
+export function PreferencesForm({ prefs, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { prefs?: Preferences; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
   const [v, setV] = useState<PrefBody>(prefs ? (strip(prefs) as PrefBody) : emptyPrefs)
   const save = useSave()
   const types: [PrefBody['employmentTypes'][number], string][] = [['full-time', '정규직'], ['contract', '계약직'], ['intern', '인턴'], ['part-time', '파트타임'], ['freelance', '프리랜서']]
@@ -80,7 +80,7 @@ export function PreferencesForm({ prefs, onSaved, onBack, submitLabel = '저장'
       <NumberInput label="연봉 하한" unit="만 원" value={v.salaryMin} onChange={(salaryMin) => setV({ ...v, salaryMin })} help="비워 두면 보지 않습니다." />
       <TextArea label="피하고 싶은 것" optional value={v.avoid.join('\n')} onChange={(t) => setV({ ...v, avoid: t.split('\n').map((x) => x.trim()).filter(Boolean) })} placeholder="한 줄에 하나씩. 예: 파견 근무" />
       <div className="app-form__wide app-toolbar">
-        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>이전</button> : null}
+        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>{backLabel}</button> : null}
         <button type="submit" className="ui-btn ui-btn--primary" disabled={v.roles.length === 0 || !v.commute.from.trim() || v.employmentTypes.length === 0}>{submitLabel}</button>
         <SaveStatus state={save.state} />
       </div>

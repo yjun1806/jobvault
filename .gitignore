@@ -12,3 +12,4 @@ dist/
 
 # 사용자가 고쳐 쓰는 스킬
 /.agents/skills.local/
+/.cache/

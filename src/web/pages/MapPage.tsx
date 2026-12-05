@@ -40,7 +40,7 @@ export function MapPage({ state }: { state: VaultState }) {
 
   const missing = Object.values(state.companies).filter((c) => !c.address.coords).length
 
-  if (!prefs) return <Empty icon={MapPin} title="출발지가 아직 없습니다" text="내 프로필의 찾는 조건에서 출퇴근 출발지를 적어 주세요." />
+  if (!prefs) return <Empty icon={MapPin} title="출발지가 아직 없습니다" text="찾는 조건 화면에서 출퇴근 출발지를 적어 주세요." />
 
   return (
     <>

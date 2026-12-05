@@ -111,7 +111,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
 
           <div className="ui-alert" role="note">
             <Info size={20} aria-hidden />
-            <div className="ui-alert__body"><div className="ui-alert__text">에이전트는 이 저장소의 스킬로 일하고 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 프로필은 그 에이전트를 만든 회사의 서비스로 전달됩니다. 브라우저가 필요한 곳은 ego lite를 추천합니다.</div></div>
+            <div className="ui-alert__body"><div className="ui-alert__text">에이전트는 이 저장소의 스킬로 일하고 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 조건과 이력은 그 에이전트를 만든 회사의 서비스로 전달됩니다. 브라우저가 필요한 곳은 ego lite를 추천합니다.</div></div>
           </div>
         </div>
         <div className="ui-dialog__foot">

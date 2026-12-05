@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SiteLogo } from '../components/SiteIcon.tsx'
 import { Trash, Plus, MagnifyingGlass } from '@phosphor-icons/react'
 import type { VaultState } from '../lib/types.ts'
 import { api, type SkillInfo } from '../lib/api.ts'
@@ -59,7 +60,7 @@ export function SkillGrid({ skills, state, loading, empty }: { skills: SkillInfo
           return (
             <article className="app-src" key={s.name}>
               <div className="app-src__head">
-                <span className="app-src__logo" aria-hidden>{s.label.slice(0, 1)}</span>
+                <SiteLogo skill={s} label={s.label} />
                 <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div>{s.local ? <div className="app-src__meta">내가 고친 판</div> : null}</div>
                 <Switch label={`${s.label} 켜기`} checked={st?.enabled ?? false} onChange={(v) => void save.run(() => api.setSource(s.name, v), v ? `${s.label}을 켰습니다` : `${s.label}을 껐습니다`)} />
               </div>

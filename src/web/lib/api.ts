@@ -54,6 +54,7 @@ export type SkillInfo = {
   kind: 'source' | 'company' | 'helper'
   label: string
   summary: string
+  icon: boolean
   site: string | null
   needs: string[]
   loginCheck: string | null

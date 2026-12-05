@@ -4,6 +4,7 @@ description: 로그인 없이 볼 수 있는 공개 정보(회사 홈페이지, 
 jobvault:
   kind: company
   label: 공개 정보
+  icon: none
   summary: 홈페이지, 뉴스, 투자 기사, 공시로 하는 일과 규모, 성장성을 봅니다.
   site: https://www.google.com
   needs: []

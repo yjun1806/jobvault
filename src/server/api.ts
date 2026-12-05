@@ -6,6 +6,7 @@ import * as ops from '../core/ops.ts'
 import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
 import { readRunLog } from './runlog.ts'
+import { siteIcon } from './icons.ts'
 import { detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
@@ -99,6 +100,15 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
   })
 
   app.get('/api/skills', (c) => c.json(listSkills(repoRoot).map(({ dir: _d, ...rest }) => rest)))
+
+  // 조사 사이트 아이콘(처음 한 번 사이트에서 받아 .cache/icons 에 둔다)
+  app.get('/api/skills/:name/icon', async (c) => {
+    const skill = listSkills(repoRoot).find((x) => x.name === c.req.param('name'))
+    if (!skill?.icon || !skill.site) return c.body(null, 404)
+    const got = await siteIcon(repoRoot, skill.name, skill.site)
+    if (!got) return c.body(null, 404)
+    return c.body(new Uint8Array(got.body), 200, { 'content-type': got.type, 'cache-control': 'max-age=86400', 'x-content-type-options': 'nosniff' })
+  })
 
   // 내 이력서와 낸 서류 파일 열기(읽기 전용, data 폴더 안만)
   app.get('/api/files/*', (c) => {

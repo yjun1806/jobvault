@@ -31,7 +31,7 @@ import { RunProvider, RunPanel, useRunAgent } from './components/Run.tsx'
 const MapPage = lazy(() => import('./pages/MapPage.tsx').then((m) => ({ default: m.MapPage })))
 
 const TITLES: Record<string, string> = {
-  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '내 프로필',
+  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '찾는 조건',
 }
 
 function App() {

@@ -1,6 +1,6 @@
 // 바깥 틀: 왼쪽 메뉴, 위 막대, 연결 표시, 검사 알림
 import type { ReactNode } from 'react'
-import { House, MagnifyingGlass, Kanban, Buildings, LockSimple, MapPin, Compass, UserCircle, WarningCircle } from '@phosphor-icons/react'
+import { House, MagnifyingGlass, Kanban, Buildings, LockSimple, MapPin, Compass, Sliders, WarningCircle } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
 import type { VaultState } from '../lib/types.ts'
@@ -16,7 +16,7 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
     { page: 'companies', label: '회사', icon: Buildings, group: 1 },
     { page: 'map', label: '지도', icon: MapPin, group: 1 },
     { page: 'sources', label: '조사 소스', icon: Compass, group: 2 },
-    { page: 'profile', label: '내 프로필', icon: UserCircle, group: 2 },
+    { page: 'profile', label: '찾는 조건', icon: Sliders, group: 2 },
   ]
   const errors = state?.issues.filter((i) => i.level === 'error') ?? []
   const badFiles = new Set(errors.map((i) => i.file)).size

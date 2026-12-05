@@ -11,6 +11,7 @@ export type SkillInfo = {
   kind: SkillKind
   label: string
   summary: string // 화면에 보일 한 줄. 없으면 description
+  icon: boolean // 사이트 아이콘을 받아 보일지(site 가 있고 icon: none 이 아니면)
   site: string | null
   needs: string[] // browser, login
   loginCheck: string | null // 스킬 폴더 기준 경로
@@ -71,6 +72,7 @@ function readSkill(dir: string, local: boolean): SkillInfo | null {
     label: String(jv.label ?? name),
     summary: typeof jv.summary === 'string' && jv.summary ? jv.summary : String(fm.description ?? ''),
     site: typeof jv.site === 'string' && jv.site ? jv.site : null,
+    icon: typeof jv.site === 'string' && /^https:\/\//.test(jv.site) && jv.icon !== 'none',
     needs: Array.isArray(jv.needs) ? jv.needs.map(String) : [],
     loginCheck: typeof jv.loginCheck === 'string' && jv.loginCheck ? jv.loginCheck : null,
     local,

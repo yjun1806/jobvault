@@ -102,7 +102,7 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
                   </div>
                   <button type="button" className="ui-btn ui-btn--secondary" onClick={() => void attach.run(() => api.attachResume(app.id, pick, app.appliedAt ?? todayIso()), '이력서 사본을 붙였습니다')}>이 이력서로 냈음</button>
                 </>
-              ) : <p className="app-muted">이력서를 내 프로필에서 먼저 올리면 여기서 고를 수 있습니다.</p>}
+              ) : <p className="app-muted">이력서를 찾는 조건 화면에서 먼저 올리면 여기서 고를 수 있습니다.</p>}
             </div>
             <div className="app-toolbar" style={{ alignItems: 'flex-end' }}>
               <div style={{ width: 160 }}><Select label="다른 서류" value={docKind} onChange={setDocKind} options={[['portfolio', '포트폴리오'], ['cover-letter', '자기소개서'], ['answer', '지원서 답변'], ['other', '기타']]} /></div>

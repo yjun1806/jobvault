@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { SourceTag } from '../components/SiteIcon.tsx'
 import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt } from '@phosphor-icons/react'
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus, Segmented } from '../components/forms.tsx'
@@ -94,7 +95,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                       </td>
                       <td className="app-wide-only">{experienceText(j.experience)}</td>
                       <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
-                      <td><span className="app-chips">{j.sources.map((s) => <span className="ui-tag" key={s.url}>{s.site}</span>)}</span></td>
+                      <td><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
                       <td><Fit score={j.fit?.score} /></td>
                     </tr>
                   )
@@ -118,7 +119,7 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
     <section className="app-panel" aria-labelledby="job-title">
       <div className="app-panel__head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {job.sources.map((s) => <span className="ui-tag" key={s.url}>{s.site}</span>)}
+          {job.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}
           {soon !== null && soon >= 0 && soon <= 7 ? <Badge tone="warning">마감 {soon}일 남음</Badge> : null}
           <span style={{ flex: 1 }} />
           <a className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" href={href('jobs')} aria-label="상세 닫기"><X size={16} /></a>
