@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import type { Me, Preferences } from '../lib/types.ts'
 import { api } from '../lib/api.ts'
-import { useSave, SaveStatus, TextInput, NumberInput, ListInput, Segmented, Check2, TextArea, Field } from './forms.tsx'
+import { useSave, SaveStatus, TextInput, NumberInput, NumberField, ListInput, Segmented, Check2, TextArea, Field } from './forms.tsx'
 
 type MeBody = Omit<Me, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'updatedBy'>
 type PrefBody = Omit<Preferences, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'updatedBy'>
@@ -18,7 +18,7 @@ const strip = <T extends object>(v: T) => {
   return rest
 }
 
-export function MeForm({ me, onSaved, submitLabel = '저장' }: { me?: Me; onSaved?: () => void; submitLabel?: string }) {
+export function MeForm({ me, onSaved, onBack, submitLabel = '저장' }: { me?: Me; onSaved?: () => void; onBack?: () => void; submitLabel?: string }) {
   const [v, setV] = useState<MeBody>(me ? (strip(me) as MeBody) : emptyMe)
   const save = useSave()
   return (
@@ -31,6 +31,7 @@ export function MeForm({ me, onSaved, submitLabel = '저장' }: { me?: Me; onSav
       <TextInput label="한 줄 소개" optional value={v.headline} onChange={(headline) => setV({ ...v, headline })} placeholder="예: 프론트엔드 개발 2년 차" />
       <ListInput label="기술" wide value={v.skills} onChange={(skills) => setV({ ...v, skills })} />
       <div className="app-form__wide app-toolbar">
+        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>이전</button> : null}
         <button type="submit" className="ui-btn ui-btn--primary" disabled={!v.name.trim()}>{submitLabel}</button>
         <SaveStatus state={save.state} />
       </div>
@@ -38,7 +39,7 @@ export function MeForm({ me, onSaved, submitLabel = '저장' }: { me?: Me; onSav
   )
 }
 
-export function PreferencesForm({ prefs, onSaved, submitLabel = '저장' }: { prefs?: Preferences; onSaved?: () => void; submitLabel?: string }) {
+export function PreferencesForm({ prefs, onSaved, onBack, submitLabel = '저장' }: { prefs?: Preferences; onSaved?: () => void; onBack?: () => void; submitLabel?: string }) {
   const [v, setV] = useState<PrefBody>(prefs ? (strip(prefs) as PrefBody) : emptyPrefs)
   const save = useSave()
   const types: [PrefBody['employmentTypes'][number], string][] = [['full-time', '정규직'], ['contract', '계약직'], ['intern', '인턴'], ['part-time', '파트타임'], ['freelance', '프리랜서']]
@@ -48,9 +49,9 @@ export function PreferencesForm({ prefs, onSaved, submitLabel = '저장' }: { pr
       <Field label="지원할 공고의 경력 조건" wide help="「경력 3년 이상」처럼 하한만 적힌 공고는 하한이 이 범위 안이면 넣습니다.">
         {() => (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
-            <input className="ui-input" type="number" min={0} style={{ width: 96 }} aria-label="최소 경력" value={v.experienceRange.min} onChange={(e) => setV({ ...v, experienceRange: { ...v.experienceRange, min: Number(e.target.value) } })} />
+            <NumberField label="최소 경력" style={{ width: 96 }} value={v.experienceRange.min} onChange={(n) => setV({ ...v, experienceRange: { ...v.experienceRange, min: n ?? 0 } })} />
             <span className="app-muted">년부터</span>
-            <input className="ui-input" type="number" min={0} style={{ width: 96 }} aria-label="최대 경력" value={v.experienceRange.max} onChange={(e) => setV({ ...v, experienceRange: { ...v.experienceRange, max: Number(e.target.value) } })} />
+            <NumberField label="최대 경력" style={{ width: 96 }} value={v.experienceRange.max} onChange={(n) => setV({ ...v, experienceRange: { ...v.experienceRange, max: n ?? 0 } })} />
             <span className="app-muted">년까지</span>
             <Check2 label="경력 무관 공고도 넣기" checked={v.experienceRange.includeAny} onChange={(includeAny) => setV({ ...v, experienceRange: { ...v.experienceRange, includeAny } })} />
           </div>
@@ -79,6 +80,7 @@ export function PreferencesForm({ prefs, onSaved, submitLabel = '저장' }: { pr
       <NumberInput label="연봉 하한" unit="만 원" value={v.salaryMin} onChange={(salaryMin) => setV({ ...v, salaryMin })} help="비워 두면 보지 않습니다." />
       <TextArea label="피하고 싶은 것" optional value={v.avoid.join('\n')} onChange={(t) => setV({ ...v, avoid: t.split('\n').map((x) => x.trim()).filter(Boolean) })} placeholder="한 줄에 하나씩. 예: 파견 근무" />
       <div className="app-form__wide app-toolbar">
+        {onBack ? <button type="button" className="ui-btn ui-btn--secondary" onClick={onBack}>이전</button> : null}
         <button type="submit" className="ui-btn ui-btn--primary" disabled={v.roles.length === 0 || !v.commute.from.trim() || v.employmentTypes.length === 0}>{submitLabel}</button>
         <SaveStatus state={save.state} />
       </div>

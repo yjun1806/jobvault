@@ -42,8 +42,8 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   useEffect(() => {
     void api.agents().then((a) => {
       setAgents(a)
-      const installed = a.filter((x) => x.installed)
-      if (installed.length > 0 && !installed.some((x) => x.id === agent)) setAgent(installed[0]!.id)
+      const ready = a.filter((x) => x.ready)
+      if (ready.length > 0 && !ready.some((x) => x.id === agent)) setAgent(ready[0]!.id)
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -107,19 +107,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
             </div>
           ) : null}
 
-          <fieldset className="ui-selectable-card-group">
-            <legend>어떤 에이전트로 할까요?</legend>
-            {agents === null ? <div className="ui-skeleton" style={{ height: 64 }} /> : agents.map((a) => (
-              <label className="ui-selectable-card" key={a.id}>
-                <input className="ui-selectable-card__input" type="radio" name="run-agent" value={a.id} checked={agent === a.id} disabled={!a.installed} onChange={() => setAgent(a.id)} />
-                <span className="ui-selectable-card__body">
-                  <span className="ui-selectable-card__head">{a.label} {a.installed ? <Badge tone="success">설치됨</Badge> : <Badge>찾지 못함</Badge>}</span>
-                  <span className="ui-selectable-card__desc">{a.installed ? `버전 ${a.version}` : '설치하면 여기서 고를 수 있습니다'}</span>
-                </span>
-                <span className="ui-selectable-card__mark" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
-              </label>
-            ))}
-          </fieldset>
+          <AgentPicker agents={agents} agent={agent} onPick={setAgent} onRecheck={() => void api.agents(true).then(setAgents)} />
 
           <div className="ui-alert" role="note">
             <Info size={20} aria-hidden />
@@ -129,7 +117,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
         <div className="ui-dialog__foot">
           <span style={{ marginRight: 'auto' }}><SaveStatus state={save.state} /></span>
           <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>취소</button>
-          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.installed && a.id === agent) || checking || blocked.length > 0}
+          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0}
             onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, skipLogin: skip }); onClose() }, '시작했습니다')}>
             <MagnifyingGlass size={18} aria-hidden />{blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
           </button>
@@ -193,4 +181,37 @@ function StepRows({ run }: { run: Run }) {
 
 export function errorOf(e: unknown) {
   return errorText(e)
+}
+
+const AUTH_BADGE = {
+  subscription: ['success', '구독 로그인됨'],
+  'free-plan': ['warning', '무료 계정'],
+  'api-key': ['warning', 'API 키 로그인'],
+  'logged-out': ['warning', '로그인 필요'],
+  unknown: ['warning', '확인 못 함'],
+} as const
+
+// 이 컴퓨터의 에이전트 고르기. 설치돼 있고 구독 계정으로 로그인된 것만 고를 수 있다
+export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤 에이전트로 할까요?' }: { agents: AgentInfo[] | null; agent: string; onPick: (id: string) => void; onRecheck: () => void; legend?: string }) {
+  return (
+    <fieldset className="ui-selectable-card-group">
+      <legend>{legend}</legend>
+      {agents === null ? <div className="ui-skeleton" style={{ height: 64 }} /> : agents.map((a) => {
+        const [tone, text] = a.installed ? AUTH_BADGE[a.auth] : (['neutral', '찾지 못함'] as const)
+        return (
+          <label className="ui-selectable-card" key={a.id}>
+            <input className="ui-selectable-card__input" type="radio" name="run-agent" value={a.id} checked={agent === a.id} disabled={!a.ready} onChange={() => onPick(a.id)} />
+            <span className="ui-selectable-card__body">
+              <span className="ui-selectable-card__head">{a.label} <Badge tone={tone}>{text}</Badge></span>
+              <span className="ui-selectable-card__desc">{[a.version ? `버전 ${a.version}` : null, a.ready && a.plan ? `요금제 ${a.plan}` : null, a.ready ? null : a.note].filter(Boolean).join('. ')}</span>
+            </span>
+            <span className="ui-selectable-card__mark" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+          </label>
+        )
+      })}
+      {agents && agents.some((a) => !a.ready) ? (
+        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={onRecheck}><ArrowClockwise size={14} aria-hidden />로그인했습니다, 다시 확인</button>
+      ) : null}
+    </fieldset>
+  )
 }

@@ -33,14 +33,14 @@ export const api = {
   addWatch: (name: string, url: string) => call('POST', '/api/watchlist', { name, url }),
   removeWatch: (name: string) => call('DELETE', `/api/watchlist/${encodeURIComponent(name)}`),
   skills: async () => (await fetch('/api/skills')).json() as Promise<SkillInfo[]>,
-  agents: async () => (await fetch('/api/agents')).json() as Promise<AgentInfo[]>,
+  agents: async (fresh = false) => (await fetch(`/api/agents${fresh ? '?fresh=1' : ''}`)).json() as Promise<AgentInfo[]>,
   startRun: (body: { agent: string; task: string; target?: string | null; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
   stopRun: (id: string) => call('POST', `/api/runs/${id}/stop`),
   loginCheck: (kind: 'source' | 'company') => call<{ result: { name: string; label: string; status: 'ok' | 'login_required' | 'unknown' }[] }>('POST', '/api/login-check', { kind }),
   loginOpen: (skill: string) => call<{ ok: boolean }>('POST', '/api/login-open', { skill }),
 }
 
-export type AgentInfo = { id: 'claude-code' | 'codex'; label: string; installed: boolean; version: string | null }
+export type AgentInfo = { id: 'claude-code' | 'codex'; label: string; installed: boolean; version: string | null; auth: 'subscription' | 'free-plan' | 'api-key' | 'logged-out' | 'unknown'; plan: string | null; ready: boolean; note: string }
 
 export type SkillInfo = {
   name: string

@@ -3,6 +3,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { createWriteStream, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { homedir } from 'node:os'
 import * as ops from '../core/ops.ts'
 import * as s from '../shared/schema/index.ts'
 import { check } from '../core/check.ts'
@@ -10,22 +11,88 @@ import { abs } from '../core/store.ts'
 import { listSkills, type SkillInfo } from '../core/skills.ts'
 
 export type AgentId = 'claude-code' | 'codex'
-export type AgentInfo = { id: AgentId; label: string; installed: boolean; version: string | null }
+// auth: subscription = 유료 구독 계정으로 로그인됨(이때만 쓴다), free-plan = 무료 계정, api-key = API 키로 로그인됨, logged-out = 로그인 안 됨
+export type AgentAuth = 'subscription' | 'free-plan' | 'api-key' | 'logged-out' | 'unknown'
+export type AgentInfo = { id: AgentId; label: string; installed: boolean; version: string | null; auth: AgentAuth; plan: string | null; ready: boolean; note: string }
 
 const AGENTS: { id: AgentId; label: string; bin: string }[] = [
   { id: 'claude-code', label: 'Claude Code', bin: 'claude' },
   { id: 'codex', label: 'Codex CLI', bin: 'codex' },
 ]
 
+// 구독 로그인만 쓰도록, 실행할 때 API 키와 다른 공급자 설정을 환경에서 뺀다
+const KEY_ENV = [
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL',
+]
+export function subscriptionEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra }
+  for (const k of KEY_ENV) delete env[k]
+  return env
+}
+
+function claudeAuth(): { auth: AgentAuth; plan: string | null } {
+  const r = spawnSync('claude', ['auth', 'status', '--json'], { encoding: 'utf8', timeout: 15_000, env: subscriptionEnv({}) })
+  try {
+    const j = JSON.parse(r.stdout ?? '') as { loggedIn?: boolean; authMethod?: string; subscriptionType?: string | null }
+    if (!j.loggedIn) return { auth: 'logged-out', plan: null }
+    if (j.authMethod === 'claude.ai') return { auth: 'subscription', plan: j.subscriptionType ?? null }
+    return { auth: 'api-key', plan: null }
+  } catch {
+    return { auth: 'unknown', plan: null }
+  }
+}
+
+function codexAuth(): { auth: AgentAuth; plan: string | null } {
+  const r = spawnSync('codex', ['login', 'status'], { encoding: 'utf8', timeout: 15_000, env: subscriptionEnv({}) })
+  const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`
+  if (/chatgpt/i.test(out)) {
+    const plan = codexPlan()
+    // 무료 ChatGPT 계정은 Codex 모델을 쓸 수 없다
+    if (plan === 'free') return { auth: 'free-plan', plan }
+    return { auth: 'subscription', plan: plan ? `ChatGPT ${plan}` : 'ChatGPT' }
+  }
+  if (/api key/i.test(out)) return { auth: 'api-key', plan: null }
+  if (/not logged in/i.test(out) || r.status !== 0) return { auth: 'logged-out', plan: null }
+  return { auth: 'unknown', plan: null }
+}
+
+// Codex 로그인 파일에서 요금제 값만 읽는다. 토큰은 쓰지도 남기지도 않는다
+function codexPlan(): string | null {
+  try {
+    const home = process.env.CODEX_HOME ?? join(homedir(), '.codex')
+    const auth = JSON.parse(readFileSync(join(home, 'auth.json'), 'utf8')) as { tokens?: { id_token?: string } }
+    const part = auth.tokens?.id_token?.split('.')[1]
+    if (!part) return null
+    const claims = JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as Record<string, { chatgpt_plan_type?: string } | undefined>
+    return claims['https://api.openai.com/auth']?.chatgpt_plan_type ?? null
+  } catch {
+    return null
+  }
+}
+
+const LOGIN_CMD: Record<AgentId, string> = { 'claude-code': 'claude 를 실행한 뒤 /login 에서 Claude 구독 계정', codex: 'codex login 으로 ChatGPT 계정' }
+
+function noteFor(id: AgentId, installed: boolean, auth: AgentAuth): string {
+  if (!installed) return '이 컴퓨터에서 찾지 못했습니다'
+  if (auth === 'subscription') return '구독 계정으로 로그인돼 있습니다'
+  if (auth === 'free-plan') return '무료 계정으로 로그인돼 있습니다. Codex는 ChatGPT 유료 요금제가 있어야 씁니다'
+  if (auth === 'api-key') return `API 키로 로그인돼 있습니다. jobvault는 구독 계정만 씁니다. 터미널에서 ${LOGIN_CMD[id]}으로 로그인해 주세요`
+  if (auth === 'logged-out') return `로그인돼 있지 않습니다. 터미널에서 ${LOGIN_CMD[id]}으로 로그인해 주세요`
+  return '로그인 상태를 확인하지 못했습니다'
+}
+
 let cache: { at: number; list: AgentInfo[] } | null = null
 
-export function detectAgents(): AgentInfo[] {
-  if (cache && Date.now() - cache.at < 60_000) return cache.list
-  const list = AGENTS.map((a) => {
+export function detectAgents(fresh = false): AgentInfo[] {
+  if (!fresh && cache && Date.now() - cache.at < 60_000) return cache.list
+  const list = AGENTS.map((a): AgentInfo => {
     const r = spawnSync(a.bin, ['--version'], { encoding: 'utf8', timeout: 10_000 })
     const out = `${r.stdout ?? ''}`.trim().split('\n')[0] ?? ''
-    const version = r.status === 0 ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? out) : null
-    return { id: a.id, label: a.label, installed: r.status === 0, version }
+    const installed = r.status === 0
+    const version = installed ? (/\d+\.\d+\.\d+/.exec(out)?.[0] ?? out) : null
+    const { auth, plan } = !installed ? { auth: 'logged-out' as const, plan: null } : a.id === 'claude-code' ? claudeAuth() : codexAuth()
+    return { id: a.id, label: a.label, installed, version, auth, plan, ready: installed && auth === 'subscription', note: noteFor(a.id, installed, auth) }
   })
   cache = { at: Date.now(), list }
   return list
@@ -36,7 +103,7 @@ export type Task = 'find-jobs' | 'research-company' | 'import-resume' | 'commute
 const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
   'find-jobs': { skill: 'find-jobs', what: '켜 둔 조사 스킬로 새 공고를 찾아 적합도를 매긴다' },
   'research-company': { skill: 'research-company', what: '관심 공고의 회사를 조사한다(평판, 성장성, 복지, 출퇴근)' },
-  'import-resume': { skill: 'resume-import', what: '올린 이력서를 읽어 경력과 프로젝트로 나눠 채운다' },
+  'import-resume': { skill: 'resume-import', what: '올린 이력서를 읽어 내 정보(이름, 지금 상황, 경력 연수, 기술)와 경력, 프로젝트를 채운다' },
   commute: { skill: 'commute', what: '회사마다 출퇴근 시간을 잰다' },
 }
 
@@ -101,6 +168,7 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
   const agents = detectAgents()
   const info = agents.find((a) => a.id === opts.agent)
   if (!info?.installed) throw new RunError('agent-missing', `${info?.label ?? opts.agent}를 찾지 못했습니다. 설치한 뒤 다시 해 주세요.`)
+  if (!info.ready) throw new RunError('agent-not-subscribed', `${info.label}: ${info.note}`)
   if ([...active.values()].length > 0) throw new RunError('busy', '이미 실행 중인 일이 있습니다. 끝나거나 멈춘 뒤 다시 해 주세요.')
 
   const kind = opts.task === 'find-jobs' ? 'source' : opts.task === 'research-company' ? 'company' : null
@@ -115,7 +183,7 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
   log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
   const child = spawn(cmd.bin, cmd.args, {
     cwd: opts.repoRoot,
-    env: { ...process.env, JOBVAULT_ACTOR: `agent:${opts.agent}`, JOBVAULT_RUN_ID: id, JOBVAULT_DATA: opts.root },
+    env: subscriptionEnv({ JOBVAULT_ACTOR: `agent:${opts.agent}`, JOBVAULT_RUN_ID: id, JOBVAULT_DATA: opts.root }),
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   child.stdout?.pipe(log, { end: false })

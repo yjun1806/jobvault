@@ -1,6 +1,6 @@
 ---
 name: resume-import
-description: 올린 이력서 파일(PDF, Word, 마크다운, 텍스트)을 읽어 경력, 프로젝트, 학력, 자격으로 나눠 data/profile/career.json 에 채운다. 「이력서로 이력 채워 줘」라고 하거나 화면에서 이력 채우기를 누르면 쓴다.
+description: 올린 이력서 파일(PDF, Word, 마크다운, 텍스트)을 읽어 내 정보(data/profile/me.json)와 경력, 프로젝트, 학력, 자격(data/profile/career.json)을 채운다. 「이력서로 이력 채워 줘」라고 하거나, 화면에서 이력 채우기를 누르거나, 처음 설정에서 이력서를 올리면 쓴다.
 jobvault:
   kind: helper
   label: 이력 채우기
@@ -26,7 +26,15 @@ jobvault:
 pnpm -s jv profile set career --file /tmp/career.json
 ```
 
-6. `me.json`의 `years`(경력 연수)와 `skills`가 비었으면 같이 채운다(`jv profile set me`). 이미 있으면 그대로 둔다.
+6. `me.json`을 채운다(`jv profile set me`).
+   - `me.json`이 없으면(처음 설정에서 이력서부터 올린 경우) 이력서로 새로 만든다.
+     - `name`: 이력서에 적힌 이름.
+     - `stage`: 경력이 없으면 `new`, 경력이 있고 마지막 경력이 끝난 지 1년이 넘었으면 `returning`, 그 밖에는 `experienced`.
+     - `years`: 정규직, 계약직 경력 기간을 더해 년 단위로 내림한다. 인턴과 겹치는 기간은 빼고, 신입이면 0.
+     - `headline`: 이력서의 한 줄 소개가 있으면 그대로, 없으면 빈 문자열. 지어내지 않는다.
+     - `skills`: 이력서에 적힌 기술만.
+   - `me.json`이 이미 있으면 비어 있는 `years`(0)와 `skills`만 채우고 나머지는 그대로 둔다.
+   - 이 파일은 사용자가 다음 화면에서 확인하고 고친다.
 
 ## 지키는 것
 

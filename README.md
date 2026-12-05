@@ -10,7 +10,7 @@
 
 ## 시작하기
 
-필요한 것: [Node.js](https://nodejs.org) 22.18 이상, git. 에이전트로 조사하려면 [Claude Code](https://docs.claude.com/claude-code) 또는 [Codex CLI](https://github.com/openai/codex) 중 하나. 브라우저가 필요한 사이트는 [ego lite](https://lite.ego.app)를 추천합니다.
+필요한 것: [Node.js](https://nodejs.org) 22.18 이상, git. 에이전트로 조사하려면 [Claude Code](https://docs.claude.com/claude-code) 또는 [Codex CLI](https://github.com/openai/codex) 중 하나가 구독 계정으로 로그인돼 있어야 합니다(Claude Pro나 Max, ChatGPT 유료 요금제). API 키로는 실행하지 않고, 처음 설정에서 로그인 상태를 먼저 확인합니다. 브라우저가 필요한 사이트는 [ego lite](https://lite.ego.app)를 추천합니다.
 
 ```bash
 git clone https://github.com/yjun1806/jobvault.git

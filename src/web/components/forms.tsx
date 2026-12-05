@@ -1,5 +1,5 @@
 // 입력 칸과 저장 상태. 생김새는 ui-field, ui-input 클래스
-import { useCallback, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Check, WarningCircle } from '@phosphor-icons/react'
 import { errorText } from '../lib/api.ts'
 
@@ -61,11 +61,34 @@ export function TextInput({ label, value, onChange, help, optional, type = 'text
   )
 }
 
-export function NumberInput({ label, value, onChange, help, min = 0, max, unit }: { label: string; value: number | null; onChange: (v: number | null) => void; help?: string; min?: number; max?: number; unit?: string }) {
+export function NumberInput({ label, value, onChange, help, unit }: { label: string; value: number | null; onChange: (v: number | null) => void; help?: string; min?: number; max?: number; unit?: string }) {
   return (
     <Field label={unit ? `${label}(${unit})` : label} help={help}>
-      {(id, d) => <input className="ui-input" id={id} type="number" min={min} max={max} value={value ?? ''} aria-describedby={d} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />}
+      {(id, d) => <NumberField id={id} describedBy={d} value={value} onChange={onChange} />}
     </Field>
+  )
+}
+
+// 숫자 칸. type="number"는 「0」 뒤에 쳐도 「06」으로 남아서, 글자 칸에 숫자만 받고 앞의 0을 걷어 낸다.
+// 비우는 중에는 빈칸을 그대로 두고, 밖에서 값이 바뀌었을 때만 칸을 다시 맞춘다
+export function NumberField({ value, onChange, id, describedBy, label, style }: { value: number | null; onChange: (v: number | null) => void; id?: string; describedBy?: string; label?: string; style?: CSSProperties }) {
+  const [text, setText] = useState(value == null ? '' : String(value))
+  const sent = useRef<number | null>(value)
+  useEffect(() => {
+    if (value !== sent.current) {
+      sent.current = value
+      setText(value == null ? '' : String(value))
+    }
+  }, [value])
+  return (
+    <input className="ui-input" id={id} type="text" inputMode="numeric" autoComplete="off" aria-label={label} aria-describedby={describedBy} style={style} value={text}
+      onChange={(e) => {
+        const t = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+        const n = t === '' ? null : Number(t)
+        setText(t)
+        sent.current = n
+        onChange(n)
+      }} />
   )
 }
 

@@ -112,7 +112,7 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 // ---------------------------------------------------------------- 에이전트 실행
 
 export function mountRunApi(app: Hono, root: string, repoRoot: string) {
-  app.get('/api/agents', (c) => c.json(detectAgents()))
+  app.get('/api/agents', (c) => c.json(detectAgents(c.req.query('fresh') === '1')))
 
   // 로그인이 필요한 켜진 스킬의 로그인 상태를 확인한다
   app.post('/api/login-check', async (c) => {
