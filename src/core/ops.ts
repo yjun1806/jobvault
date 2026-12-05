@@ -5,8 +5,8 @@ import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
 import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
 import { normalizeUrl, normalizeTitle, similarTitles } from './normalize.ts'
-import { changedLabels } from './refresh.ts'
-import { removeFromInbox } from './inbox.ts'
+import { changedLabels, fingerprint } from './refresh.ts'
+import { removeFromInbox, inboxDetail } from './inbox.ts'
 
 export class ValidationError extends Error {
   readonly issues: { path: string; message: string }[]
@@ -107,6 +107,7 @@ export const jobInput = z.strictObject({
   salaryText: z.string().nullable().default(null),
   stack: z.array(s.nonEmpty).default([]),
   summary: z.string().default(''),
+  duties: z.array(s.nonEmpty).default([]),
   requirements: z.array(s.nonEmpty).default([]),
   preferred: z.array(s.nonEmpty).default([]),
   deadline: s.job.shape.deadline.default({ date: null, rolling: false }),
@@ -159,7 +160,9 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
       return { action: 'seen' as const, id: seen.id }
     }
 
-    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: null, fingerprint: null, failures: 0 }
+    // 수집기가 읽어 둔 상세가 있으면 그 내용의 지문을 첫 기준으로 남긴다. 그래야 첫 공고 업데이트부터 바뀐 곳을 알아본다
+    const read = inboxDetail(root, inp.source.url)
+    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: read ? (read.collectedAt || t) : null, fingerprint: read ? fingerprint(read.detail) : null, failures: 0 }
     const sameCompany = jobs.filter((j) => j.companyId === inp.companyId)
 
     // 2. 같은 회사, 같은 직무명 → 출처만 더한다
@@ -170,6 +173,7 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
         sources: [...sameTitle.sources, newSource],
         // 비어 있던 칸만 새 출처의 내용으로 채운다
         summary: sameTitle.summary || inp.summary,
+        duties: sameTitle.duties && sameTitle.duties.length > 0 ? sameTitle.duties : inp.duties,
         salaryText: sameTitle.salaryText ?? inp.salaryText,
         stack: sameTitle.stack.length > 0 ? sameTitle.stack : inp.stack,
         requirements: sameTitle.requirements.length > 0 ? sameTitle.requirements : inp.requirements,
@@ -637,7 +641,7 @@ export function setCompanyResearch(root: string, id: string, skill: string, entr
 }
 
 // 최신화에서 내용이 바뀐 공고를 에이전트가 다시 읽고 칸을 고쳤을 때. 고칠 칸만 주고, 다시 읽은 때를 남긴다
-const REREAD_FIELDS = ['title', 'summary', 'requirements', 'preferred', 'stack', 'experience', 'employmentType', 'location', 'remote', 'salaryText'] as const
+const REREAD_FIELDS = ['title', 'summary', 'duties', 'requirements', 'preferred', 'stack', 'experience', 'employmentType', 'location', 'remote', 'salaryText'] as const
 export function rereadJob(root: string, id: string, patch: unknown, by: string): void {
   const p = validate(patchSchema, patch ?? {}, '공고 다시 읽기')
   const bad = Object.keys(p).filter((k) => !(REREAD_FIELDS as readonly string[]).includes(k))
@@ -647,7 +651,9 @@ export function rereadJob(root: string, id: string, patch: unknown, by: string):
     if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
     const job = validate(s.job, readJson(path), `jobs/${id}.json`)
     const change = job.change ? { ...job.change, rereadAt: nowIso() } : null
-    writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, change }, by), '공고'))
+    // 다시 읽었으면 주요 업무도 읽은 것으로 본다(원문에 없으면 빈 목록)
+    const duties = (p as { duties?: string[] }).duties ?? job.duties ?? []
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, duties, change }, by), '공고'))
   })
 }
 

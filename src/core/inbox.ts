@@ -33,6 +33,15 @@ export function writeInbox(root: string, name: string, body: unknown): string {
   return `inbox/${name}`
 }
 
+// 대기열에 수집기가 읽어 둔 상세(공고를 더할 때 첫 지문을 남기려고 쓴다)
+export function inboxDetail(root: string, url: string): { detail: Record<string, unknown>; collectedAt: string } | null {
+  const key = normalizeUrl(url)
+  const it = listInbox(root).find((x) => normalizeUrl(x.url) === key)
+  if (!it) return null
+  const d = readJson(abs(root, it.file)) as { detail?: Record<string, unknown> | null; collectedAt?: string }
+  return d.detail && d.detail.ok !== false ? { detail: d.detail, collectedAt: d.collectedAt ?? '' } : null
+}
+
 // 판단이 끝난 공고를 대기열에서 지운다(같은 주소면 꼴이 달라도)
 export function removeFromInbox(root: string, url: string): void {
   const key = normalizeUrl(url)

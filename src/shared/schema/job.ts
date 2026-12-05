@@ -44,6 +44,8 @@ export const job = z.strictObject({
   salaryText: z.string().nullable(),
   stack: z.array(nonEmpty),
   summary: z.string(),
+  // 주요 업무(하는 일)를 원문 그대로 줄마다. null은 아직 읽지 않은 것(이 칸이 생기기 전에 더한 공고). 공고 업데이트가 다시 읽어 채운다
+  duties: z.array(nonEmpty).nullable().default(null),
   requirements: z.array(nonEmpty),
   preferred: z.array(nonEmpty),
   deadline: z.strictObject({

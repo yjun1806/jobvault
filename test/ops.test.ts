@@ -165,3 +165,37 @@ describe('run', () => {
     expect(run.steps[0]).toMatchObject({ skill: 'source-wanted', status: 'done', added: 3 })
   })
 })
+
+describe('주요 업무(duties)', () => {
+  it('새로 더한 공고는 주요 업무를 목록으로 갖고, 칸이 생기기 전 공고(null)는 공고 업데이트가 다시 읽어 채운다', async () => {
+    const { computeTodo } = await import('../src/core/todo.ts')
+    ops.addJob(root, { ...wanted(1), duties: ['디자인 시스템 개발'] }, by)
+    ops.addJob(root, wanted(2, '백엔드 개발자'), by)
+    const path = join(root, 'jobs', 'J-0002.json')
+    const old = JSON.parse(readFileSync(path, 'utf8'))
+    delete old.duties
+    writeFileSync(path, JSON.stringify(old))
+    expect(JSON.parse(readFileSync(join(root, 'jobs', 'J-0001.json'), 'utf8')).duties).toEqual(['디자인 시스템 개발'])
+    const todo = computeTodo(root, process.cwd(), 'update-jobs')
+    expect(todo.reread).toEqual([{ id: 'J-0002', title: '백엔드 개발자', fields: ['주요 업무'] }])
+    ops.rereadJob(root, 'J-0002', {}, by)
+    expect(JSON.parse(readFileSync(path, 'utf8')).duties).toEqual([])
+    expect(computeTodo(root, process.cwd(), 'update-jobs').reread).toEqual([])
+  })
+})
+
+describe('UP 표시의 첫 기준', () => {
+  it('대기열의 상세로 더한 공고는 첫 지문이 남아, 첫 공고 업데이트에서 바뀐 곳을 알아본다', async () => {
+    const { writeInbox } = await import('../src/core/inbox.ts')
+    const { fingerprint } = await import('../src/core/refresh.ts')
+    const input = wanted(1)
+    const detail = { ok: true, title: input.title, mainTasks: '화면 개발', requirements: '경력 3년' }
+    writeInbox(root, 'source-wanted-1.json', { skill: 'source-wanted', site: '원티드', collectedAt: '2026-12-05T10:00:00+09:00', listItem: { url: input.source.url, title: input.title }, detail })
+    ops.addJob(root, input, by)
+    const src = JSON.parse(readFileSync(join(root, 'jobs', 'J-0001.json'), 'utf8')).sources[0]
+    expect(src.fingerprint).toBe(fingerprint(detail))
+    const res = ops.applyCheck(root, 'J-0001', { url: input.source.url, fingerprint: fingerprint({ ...detail, mainTasks: '화면과 API 개발' }), open: true, deadline: null }, by)
+    expect(res.first).toBe(false)
+    expect(res.changed).toEqual(['주요 업무'])
+  })
+})

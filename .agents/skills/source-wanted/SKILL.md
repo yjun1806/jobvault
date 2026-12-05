@@ -102,6 +102,7 @@ node .agents/skills/source-wanted/scripts/detail.ts --url https://www.wanted.co.
 | `salaryText` | 구조화 데이터의 연봉. 원티드는 대개 0으로 비워 두므로 보통 `null`이다 |
 | `stack` | 「기술 스택 • 툴」 |
 | `mainTasks` | 「주요업무」 원문 |
+| `duties` | `mainTasks`를 줄마다 나눈 것. 원문 문장 그대로 |
 | `requirements`, `preferred` | 「자격요건」, 「우대사항」을 줄마다 나눈 것 |
 | `deadline` | 「마감일」. 「상시채용」이면 `rolling: true` |
 | `closed` | 마감된 공고면 `true` |
@@ -122,7 +123,7 @@ echo '{"title":"온사이트 프론트엔드 개발자","companyId":"scon-ai","c
   "source":{"skill":"source-wanted","site":"원티드","url":"https://www.wanted.co.kr/wd/401988","postingId":"401988"},
   "employmentType":"contract","experience":{"min":0,"max":3,"any":false,"newGradOk":true},
   "location":{"text":"서울 영등포구","coords":null},"remote":"unknown","salaryText":null,
-  "stack":["React","TypeScript","Vue.js"],"summary":"동시통역 AI 서비스의 Vue 3 화면 개발과 행사 현장 기술 지원",
+  "stack":["React","TypeScript","Vue.js"],"summary":"동시통역 AI 서비스의 Vue 3 화면 개발과 행사 현장 기술 지원","duties":["…"],
   "requirements":["Vue.js 또는 React 실무 경험"],"preferred":["React Native 앱 운영 경험"],
   "deadline":{"date":null,"rolling":true},"runId":"RUN-20261205-120000"}' | pnpm -s jv job add
 ```

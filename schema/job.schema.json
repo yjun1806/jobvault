@@ -226,6 +226,21 @@
     "summary": {
       "type": "string"
     },
+    "duties": {
+      "default": null,
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "requirements": {
       "type": "array",
       "items": {

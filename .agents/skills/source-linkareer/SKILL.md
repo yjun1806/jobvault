@@ -99,6 +99,7 @@ node .agents/skills/source-linkareer/scripts/detail.ts --id 369165
 | `salaryText` | `fields.급여` | 「회사 내규에 따름」이면 `null` |
 | `stack` | `body` | 본문에 적힌 기술 이름만 |
 | `summary` | `sections.업무내용` 또는 `sections.주요업무` | 하는 일을 한 줄로 줄인다. 원문에 없는 말을 더하지 않는다 |
+| `duties` | `sections.업무내용`, `sections.주요업무` | 줄마다 하나. 원문 문장 그대로 |
 | `requirements` | `sections.자격요건`, `sections.지원자격` | 줄마다 하나 |
 | `preferred` | `sections.우대사항` | 줄마다 하나 |
 | `deadline` | 목록 `deadlineText`, 상세 `deadline` | 「채용 시 마감」이나 「상시채용」이면 `{"date":null,"rolling":true}`, 그 밖에는 `{"date":"<deadline>","rolling":false}` |
@@ -120,7 +121,7 @@ echo '{"title":"Product Detail & Travel Engineering 백엔드 엔지니어","com
   "source":{"skill":"source-linkareer","site":"링커리어","url":"https://linkareer.com/activity/369165","postingId":"369165"},
   "employmentType":"full-time","experience":{"min":0,"max":7,"any":false,"newGradOk":true},
   "location":{"text":"서울 성동구 성수이로26길 13","coords":null},"remote":"unknown",
-  "stack":["Java","Kotlin","Spring Boot","Redis"],"summary":"지마켓 상품 상세와 여행 도메인 API, 어드민 개발",
+  "stack":["Java","Kotlin","Spring Boot","Redis"],"summary":"지마켓 상품 상세와 여행 도메인 API, 어드민 개발","duties":["…"],
   "requirements":["…"],"preferred":["…"],"deadline":{"date":"2026-12-18","rolling":false}}' | pnpm -s jv job add
 ```
 

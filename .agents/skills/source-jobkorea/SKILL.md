@@ -92,6 +92,7 @@ node .agents/skills/source-jobkorea/scripts/detail.ts --id 50486624
 | `salaryText` | `fields.급여`. 「회사내규에 따름」, 「면접 후 결정」이면 `null` |
 | `stack` | `fields.스킬`을 기술 이름별로 나눈다. `body`의 사용 기술을 보탠다 |
 | `summary` | `body`의 담당 업무를 한 줄로 줄인다 |
+| `duties` | `body`의 담당 업무를 줄마다 나눠 원문 그대로 |
 | `requirements`, `preferred` | `body`의 자격요건, 우대사항. `fields.우대조건`도 우대에 보탠다 |
 | `deadline` | `fields.마감일`의 날짜. 「상시채용」이면 `{"date":null,"rolling":true}` |
 
@@ -126,7 +127,7 @@ echo '{"title":"AI 통역 서비스 프론트엔드 개발자","companyId":"scon
   "source":{"skill":"source-jobkorea","site":"잡코리아","url":"https://www.jobkorea.co.kr/Recruit/GI_Read/50486624","postingId":"50486624"},
   "employmentType":"contract","experience":{"min":0,"max":null,"any":false,"newGradOk":true},
   "location":{"text":"서울 영등포구 영등포로 150","coords":null},"remote":"unknown","salaryText":null,
-  "stack":["TypeScript","Vue.js","React Native"],"summary":"AI 통역 서비스의 프론트엔드 개발","requirements":[],"preferred":["유관업무 경력자"],
+  "stack":["TypeScript","Vue.js","React Native"],"summary":"AI 통역 서비스의 프론트엔드 개발","duties":["…"],"requirements":[],"preferred":["유관업무 경력자"],
   "deadline":{"date":null,"rolling":true}}' | pnpm -s jv job add
 ```
 

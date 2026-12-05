@@ -20,7 +20,8 @@ const LABELS: [RegExp, string][] = [
   [/^(employmentType|employmentText|employmentHints|근무형태)$/, '고용 형태'],
   [/^(remoteHints|notes)$/, '근무 방식'],
   [/^(closed)$/, '마감 여부'],
-  [/^(mainTasks|주요업무|body|summary|position|모집직무|직무)$/, '본문'],
+  [/^(mainTasks|주요업무|담당업무|업무내용)$/, '주요 업무'],
+  [/^(body|summary|position|모집직무|직무)$/, '본문'],
 ]
 export function labelOf(key: string): string {
   return LABELS.find(([re]) => re.test(key))?.[1] ?? '기타'

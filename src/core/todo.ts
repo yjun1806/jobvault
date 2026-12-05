@@ -89,7 +89,11 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   // 바뀐 공고 다시 읽기: 마감일과 마감 여부 말고 다른 칸이 바뀌었고 아직 다시 읽지 않은 것
   const reread = task === 'update-jobs'
     ? jobs.filter((j) => j.change && j.change.rereadAt === null && j.change.fields.some((f) => f !== '마감일' && f !== '마감 여부'))
-      .slice(0, LIMITS.reread).map((j) => ({ id: j.id, title: j.title, fields: j.change!.fields }))
+      .map((j) => ({ id: j.id, title: j.title, fields: j.change!.fields }))
+      // 주요 업무 칸이 생기기 전에 더한 공고: 제외하지 않았고 열린 것만 다시 읽어 채운다
+      .concat(jobs.filter((j) => j.duties === null && j.triage !== 'skipped' && j.sources.some((x) => x.open) && !(j.change && j.change.rereadAt === null))
+        .map((j) => ({ id: j.id, title: j.title, fields: ['주요 업무'] })))
+      .slice(0, LIMITS.reread)
     : []
 
   // 회사 조사 대상
