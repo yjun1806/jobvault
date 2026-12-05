@@ -140,6 +140,8 @@
 
   /* 프로필 */
   .app-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16) var(--space-20); }
+  /* 옆 칸이 더 높아도 칸 안의 줄이 늘어나지 않게 위로 붙인다 */
+  .app-form > .ui-field { align-content: start; }
   .app-form__wide { grid-column: 1 / -1; }
   @media (max-width: 720px) { .app-form { grid-template-columns: minmax(0, 1fr); } }
   .app-chips { display: flex; flex-wrap: wrap; gap: var(--space-6); }
