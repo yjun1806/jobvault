@@ -76,7 +76,10 @@
 
   /* 공고 표의 새 행 */
   .app-row--fresh td { background: var(--accent-soft); }
-  .app-new { margin-left: var(--space-4); padding: 0 var(--space-6); border-radius: var(--radius-sm); background: var(--accent-soft); font: 600 11px/16px var(--font-sans); color: var(--accent-text); vertical-align: 1px; }
+  .app-flag { margin-left: var(--space-4); padding: 0 var(--space-6); border-radius: var(--radius-sm); font: 700 10px/16px var(--font-sans); letter-spacing: 0.02em; vertical-align: 1px; }
+  .app-flag--new { background: var(--accent-soft); color: var(--accent-text); }
+  .app-flag--up { background: var(--info-soft); color: var(--info-text); }
+  .app-flag--closed { background: var(--surface-sunken); color: var(--text-3); font-weight: 600; }
 
   /* 표 바깥 상자 */
   .app-tablebox { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto; }

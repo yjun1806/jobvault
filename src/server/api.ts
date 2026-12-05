@@ -43,6 +43,10 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     ops.setJob(root, c.req.param('id'), await json(c), BY)
     return c.json({ ok: true })
   })
+  app.post('/api/jobs/:id/viewed', (c) => {
+    ops.markViewed(root, c.req.param('id'), BY)
+    return c.json({ ok: true })
+  })
   app.post('/api/jobs/:id/merge', async (c) => {
     const { absorb } = await json(c)
     ops.mergeJobs(root, c.req.param('id'), String(absorb), BY)

@@ -1,4 +1,5 @@
 import { Tray, BookmarkSimple, PaperPlaneTilt, CalendarCheck, Sparkle, MagnifyingGlass } from '@phosphor-icons/react'
+import { JobFlags } from '../components/JobFlags.tsx'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import type { VaultState, Change } from '../lib/types.ts'
 import { Badge, Fit, Section, Empty } from '../components/ui.tsx'
@@ -96,7 +97,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
                   <tbody>
                     {best.map((j) => (
                       <tr key={j.id} className="app-row" onClick={() => { window.location.hash = href('jobs', j.id) }}>
-                        <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title}</span><span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span></a></td>
+                        <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title} <JobFlags job={j} /></span><span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span></a></td>
                         <td><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
                         <td><Fit score={j.fit?.score} /></td>
                       </tr>

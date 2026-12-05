@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
+import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt } from '@phosphor-icons/react'
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus, Segmented } from '../components/forms.tsx'
@@ -89,7 +90,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                     <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
                       <td>
                         <a className="app-link" href={href('jobs', j.id)}>
-                          <span className="ui-table__primary">{j.title} {j.triage === 'new' ? <span className="app-new">새</span> : null}</span>
+                          <span className="ui-table__primary">{j.title} <JobFlags job={j} /></span>
                           <span className="ui-table__sub">{coName(j.companyId)}{j.location.text ? `, ${j.location.text}` : ''}</span>
                         </a>
                       </td>
@@ -114,6 +115,12 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
 function JobPanel({ job, state }: { job: Job; state: VaultState }) {
   const company = state.companies[job.companyId]
+  const flags = jobFlags(job)
+  const changeFields = flags.isUp ? job.change!.fields : null
+  // 열어 보면 NEW와 UP을 끈다. 바뀐 곳은 이 창을 여는 동안 보인다
+  useEffect(() => {
+    if (flags.isNew || flags.isUp) void api.markViewed(job.id).catch(() => {})
+  }, [job.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const soon = job.deadline.date ? daysUntil(job.deadline.date) : null
   return (
     <section className="app-panel" aria-labelledby="job-title">
@@ -121,6 +128,8 @@ function JobPanel({ job, state }: { job: Job; state: VaultState }) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {job.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}
           {soon !== null && soon >= 0 && soon <= 7 ? <Badge tone="warning">마감 {soon}일 남음</Badge> : null}
+          {flags.isClosed ? <Badge>마감</Badge> : null}
+          {changeFields ? <Badge tone="info">바뀐 곳: {changeFields.join(', ')}</Badge> : null}
           <span style={{ flex: 1 }} />
           <a className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" href={href('jobs')} aria-label="상세 닫기"><X size={16} /></a>
         </div>

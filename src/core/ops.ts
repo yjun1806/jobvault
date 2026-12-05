@@ -5,6 +5,7 @@ import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
 import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
 import { normalizeUrl, normalizeTitle, similarTitles } from './normalize.ts'
+import { changedLabels } from './refresh.ts'
 
 export class ValidationError extends Error {
   readonly issues: { path: string; message: string }[]
@@ -525,4 +526,41 @@ export function patchSingle(root: string, name: SingleName, patch: unknown, by: 
   if (!existsSync(path)) throw new ValidationError(name, [{ path: '', message: `${def.path}이 아직 없습니다. 처음 설정을 먼저 해 주세요` }])
   const current = readJson(path) as Record<string, unknown>
   setSingle(root, name, { ...current, ...applyPatch(current, p) }, by)
+}
+
+// ---------------------------------------------------------------- 공고 최신화
+
+export type CheckResult = { id: string; changed: string[]; closedNow: boolean; first: boolean }
+
+// 공고 출처 하나를 다시 읽은 결과를 남긴다. 지문이 바뀌면 change에 바뀐 칸을 쌓는다(아직 안 본 변경이면 합친다)
+export function applyCheck(root: string, id: string, check: { url: string; fingerprint: string; open: boolean; deadline: s.Job['deadline'] | null }, by: string): CheckResult {
+  return withLock(root, () => {
+    const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
+    if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
+    const job = validate(s.job, readJson(path), `jobs/${id}.json`)
+    const key = normalizeUrl(check.url)
+    const src = job.sources.find((x) => normalizeUrl(x.url) === key)
+    if (!src) throw new ValidationError('공고', [{ path: 'sources', message: `${check.url}는 이 공고의 출처가 아닙니다` }])
+    const t = nowIso()
+    const first = src.fingerprint === null
+    const changed = first ? [] : changedLabels(src.fingerprint!, check.fingerprint)
+    const closedNow = src.open && !check.open
+    if (closedNow && !changed.includes('마감 여부')) changed.push('마감 여부')
+    const sources = job.sources.map((x) => (x === src ? { ...x, checkedAt: t, fingerprint: check.fingerprint, open: check.open, lastSeenAt: check.open ? t : x.lastSeenAt } : x))
+    const deadline = check.deadline && (check.deadline.date !== job.deadline.date || check.deadline.rolling !== job.deadline.rolling) ? check.deadline : job.deadline
+    const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
+    const change = changed.length === 0 ? job.change : { at: t, fields: unseen ? [...new Set([...job.change!.fields, ...changed])] : changed }
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, sources, deadline, change }, by), '공고'))
+    return { id, changed, closedNow, first }
+  })
+}
+
+// 화면에서 공고를 열었을 때. NEW와 UP 표시를 끈다
+export function markViewed(root: string, id: string, by: string): void {
+  withLock(root, () => {
+    const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
+    if (!existsSync(path)) return
+    const job = validate(s.job, readJson(path), `jobs/${id}.json`)
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, viewedAt: nowIso() }, by), '공고'))
+  })
 }

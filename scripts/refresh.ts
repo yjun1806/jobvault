@@ -1,0 +1,84 @@
+// 공고 최신화: 내 공고의 열린 출처마다 사이트 상세 스크립트를 다시 돌려 마감, 마감일, 바뀐 칸을 남긴다. 에이전트 없이 ego lite로 돈다.
+//
+//   node scripts/refresh.ts --run RUN-… [--ids J-0001,J-0002] [--delay 3]
+//
+// 대상(--ids 가 없을 때): 합쳐지지 않았고, 제외하지 않았고, 열린 출처가 하나라도 있는 공고
+// 처음 읽는 출처는 지문만 남긴다(바뀜 표시 없음). 다음부터 지문이 다르면 공고의 change에 바뀐 칸이 쌓이고 화면에 UP이 붙는다.
+//
+// 결과(표준 출력 한 줄 JSON):
+//   {"ok":true,"checked":12,"changed":[{"id":"J-0003","fields":["마감일"]}],"closed":["J-0007"],"first":5,"failed":[{"id":"J-0002","url":"…","message":"…"}]}
+import { spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { dataRoot } from '../src/core/store.ts'
+import { loadJobs, applyCheck, stepRun } from '../src/core/ops.ts'
+import { fingerprint, deadlineOf, isClosed } from '../src/core/refresh.ts'
+
+const ROOT = process.cwd()
+const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, delay: { type: 'string', default: '3' } } })
+const fail = (message: string): never => {
+  console.log(JSON.stringify({ ok: false, message }))
+  process.exit(1)
+}
+const say = (line: string) => process.stderr.write(`refresh  ${line}\n`)
+
+const runId = values.run ?? null
+const delayMs = Math.max(Number(values.delay) || 3, 1) * 1000
+const root = dataRoot()
+const STEP = '공고 최신화'
+const progress = (note: string, status = 'running') => {
+  if (!runId) return
+  try { stepRun(root, runId, { skill: STEP, status, note }, 'system') } catch { /* 실행 기록이 없어도 최신화는 한다 */ }
+}
+
+function script(skill: string): string | null {
+  for (const base of ['skills.local', 'skills']) {
+    const p = join(ROOT, '.agents', base, skill, 'scripts', 'detail.ts')
+    if (existsSync(p)) return p
+  }
+  return null
+}
+
+const wanted = values.ids ? new Set(values.ids.split(',').map((x) => x.trim()).filter(Boolean)) : null
+const jobs = loadJobs(root).filter((j) => (wanted ? wanted.has(j.id) : j.mergedInto === null && j.triage !== 'skipped' && j.sources.some((x) => x.open)))
+const targets = jobs.flatMap((j) => j.sources.filter((x) => x.open || wanted).map((src) => ({ job: j, src })))
+if (targets.length === 0) {
+  progress('다시 읽을 공고가 없습니다', 'done')
+  console.log(JSON.stringify({ ok: true, checked: 0, changed: [], closed: [], first: 0, failed: [] }))
+  process.exit(0)
+}
+
+say(`공고 ${jobs.length}건, 출처 ${targets.length}곳을 다시 읽습니다`)
+const changed: { id: string; fields: string[] }[] = []
+const closed: string[] = []
+const failed: { id: string; url: string; message: string }[] = []
+let first = 0
+for (const [i, { job, src }] of targets.entries()) {
+  progress(`${targets.length}곳 중 ${i + 1}번째: ${job.title}`)
+  say(`[${i + 1}/${targets.length}] ${job.title} (${src.site})`)
+  const file = script(src.skill)
+  if (!file) {
+    failed.push({ id: job.id, url: src.url, message: `${src.skill}에 상세 스크립트가 없습니다` })
+    continue
+  }
+  const r = spawnSync(process.execPath, [file, '--url', src.url], { cwd: ROOT, encoding: 'utf8', timeout: 3 * 60_000, maxBuffer: 32 * 1024 * 1024 })
+  const last = `${r.stdout ?? ''}`.trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? ''
+  let detail: Record<string, unknown> | null = null
+  try { detail = JSON.parse(last) as Record<string, unknown> } catch { /* 아래에서 실패로 */ }
+  if (!detail || detail.ok === false) {
+    // 읽지 못한 것은 마감으로 보지 않는다. 사이트가 늦거나 화면이 바뀐 것일 수 있다
+    failed.push({ id: job.id, url: src.url, message: String(detail?.message ?? (r.stderr || '결과를 읽지 못했습니다')).slice(0, 300) })
+  } else {
+    const res = applyCheck(root, job.id, { url: src.url, fingerprint: fingerprint(detail), open: !isClosed(detail), deadline: deadlineOf(detail) }, 'system')
+    if (res.first) first++
+    if (res.closedNow) closed.push(job.id)
+    if (res.changed.length > 0) changed.push({ id: job.id, fields: res.changed })
+  }
+  if (i < targets.length - 1) await new Promise((r2) => setTimeout(r2, delayMs))
+}
+
+const summary = `${targets.length - failed.length}곳 다시 읽음, 바뀐 공고 ${changed.length}건, 마감 ${closed.length}건${failed.length ? `, 못 읽음 ${failed.length}곳` : ''}`
+progress(summary, failed.length === targets.length ? 'failed' : 'done')
+say(summary)
+console.log(JSON.stringify({ ok: true, checked: targets.length - failed.length, changed, closed, first, failed }))

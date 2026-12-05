@@ -22,6 +22,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   patchJob: (id: string, patch: Record<string, unknown>) => call('PATCH', `/api/jobs/${id}`, patch),
   mergeJobs: (keep: string, absorb: string) => call('POST', `/api/jobs/${keep}/merge`, { absorb }),
+  markViewed: (id: string) => call('POST', `/api/jobs/${id}/viewed`),
   dismissDuplicate: (id: string, other: string) => call('POST', `/api/jobs/${id}/dismiss-duplicate`, { other }),
   addApplication: (body: Record<string, unknown>) => call<{ id: string }>('POST', '/api/applications', body),
   patchApplication: (id: string, patch: Record<string, unknown>) => call('PATCH', `/api/applications/${id}`, patch),
