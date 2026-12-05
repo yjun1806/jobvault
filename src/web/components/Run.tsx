@@ -1,8 +1,8 @@
 // 에이전트 실행: 고르기 창(로그인 확인 포함)과 진행 표시
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple } from '@phosphor-icons/react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
 import type { Run, VaultState } from '../lib/types.ts'
-import { api, errorText, type AgentInfo } from '../lib/api.ts'
+import { api, errorText, type AgentInfo, type LogLine } from '../lib/api.ts'
 import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
@@ -156,6 +156,7 @@ export function RunPanel({ state }: { state: VaultState }) {
         </div>
       ) : null}
       <StepRows run={latest} />
+      <RunLog runId={latest.id} running={latest.status === 'running'} />
       {latest.errors.length > 0 ? <ul className="app-issues">{latest.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
       <SaveStatus state={save.state} />
     </section>
@@ -213,5 +214,51 @@ export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤
         <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={onRecheck}><ArrowClockwise size={14} aria-hidden />로그인했습니다, 다시 확인</button>
       ) : null}
     </fieldset>
+  )
+}
+
+// 에이전트가 하는 일을 실시간으로: 말, 쓴 도구, 오류. 진행 중에는 1.5초마다 다시 읽는다
+export function RunLog({ runId, running }: { runId: string; running: boolean }) {
+  const [lines, setLines] = useState<LogLine[] | null>(null)
+  const box = useRef<HTMLOListElement>(null)
+  const stick = useRef(true) // 맨 아래를 보고 있을 때만 새 줄을 따라 내려간다
+
+  useEffect(() => {
+    let alive = true
+    const load = () => void api.runLog(runId).then((l) => { if (alive) setLines(l) })
+    load()
+    if (!running) return () => { alive = false }
+    const t = setInterval(load, 1500)
+    return () => { alive = false; clearInterval(t) }
+  }, [runId, running])
+
+  useEffect(() => {
+    const el = box.current
+    if (el && stick.current) el.scrollTop = el.scrollHeight
+  }, [lines])
+
+  if (lines === null) return null
+  const icon = { say: <ChatText size={16} aria-hidden />, tool: <Wrench size={16} aria-hidden />, error: <WarningCircle size={16} aria-hidden />, done: <CheckCircle size={16} aria-hidden /> }
+  return (
+    <section className="app-runlog" aria-label="에이전트가 하는 일">
+      <div className="app-runlog__head">
+        <span>에이전트가 하는 일</span>
+        {running ? <span className="app-runlog__live">실시간</span> : null}
+      </div>
+      {lines.length === 0 ? <p className="app-runlog__empty">{running ? '에이전트가 준비하고 있습니다' : '남은 기록이 없습니다'}</p> : (
+        <ol className="app-runlog__list" ref={box} aria-live="polite"
+          onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24 }}>
+          {lines.map((l, i) => (
+            <li className={`app-runlog__line app-runlog__line--${l.kind}`} key={i}>
+              <span className="app-runlog__icon">{icon[l.kind]}</span>
+              <div className="app-runlog__body">
+                <span className="app-runlog__text">{l.text}</span>
+                {l.detail ? <code className="app-runlog__detail">{l.detail}</code> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   )
 }

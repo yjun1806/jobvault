@@ -4,7 +4,7 @@ import { LockSimple, CheckCircle, WarningCircle } from '@phosphor-icons/react'
 import type { VaultState } from '../lib/types.ts'
 import { api, type AgentInfo } from '../lib/api.ts'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
-import { AgentPicker } from '../components/Run.tsx'
+import { AgentPicker, RunLog } from '../components/Run.tsx'
 import { useSave, SaveStatus } from '../components/forms.tsx'
 import { SkillGrid, Watchlist, useSkills } from './Sources.tsx'
 import { ResumeUploadBox } from './ProfileParts.tsx'
@@ -99,7 +99,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
                 text={chosen
                   ? `올리면 ${chosen.label}가 바로 읽고 이름, 경력, 기술, 프로젝트를 채웁니다. 아직 없으면 건너뛰고 다음 단계에서 직접 적으면 됩니다. 이력서는 나중에 내 프로필에서 올려도 됩니다.`
                   : '아직 없으면 건너뛰어도 됩니다. 에이전트가 없어서 지금 올리면 파일만 보관하고, 나중에 내 프로필에서 읽게 할 수 있습니다.'} />
-              {run ? <AnalyzeStatus status={run.status} errors={run.errors} /> : (
+              {run ? <><AnalyzeStatus status={run.status} errors={run.errors} /><RunLog runId={run.id} running={run.status === 'running'} /></> : (
                 <ResumeUploadBox firstTime submitLabel={chosen ? '올리고 읽기' : '올리기'} onUploaded={() => { if (chosen) analyze() }} />
               )}
               <div className="app-toolbar">

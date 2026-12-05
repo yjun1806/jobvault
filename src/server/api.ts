@@ -5,6 +5,7 @@ import type { Hono, Context } from 'hono'
 import * as ops from '../core/ops.ts'
 import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
+import { readRunLog } from './runlog.ts'
 import { detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
@@ -113,6 +114,12 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 
 export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   app.get('/api/agents', (c) => c.json(detectAgents(c.req.query('fresh') === '1')))
+
+  // 실행 기록을 사람이 읽을 줄로(화면이 진행 중에 몇 초마다 다시 읽는다)
+  app.get('/api/runs/:id/log', (c) => {
+    const lines = readRunLog(root, c.req.param('id'))
+    return lines ? c.json({ lines }) : c.json({ error: '실행 기록이 없습니다' }, 404)
+  })
 
   // 로그인이 필요한 켜진 스킬의 로그인 상태를 확인한다
   app.post('/api/login-check', async (c) => {

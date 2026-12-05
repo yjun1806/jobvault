@@ -167,6 +167,23 @@
   }
   /* 내 프로필 오른쪽 좁은 칸의 입력은 한 줄에 하나씩 */
   .app-cols__aside .app-form { grid-template-columns: minmax(0, 1fr); }
+  /* 에이전트 실행 기록 */
+  .app-runlog { display: flex; flex-direction: column; gap: var(--space-8); }
+  .app-runlog__head { display: flex; align-items: center; gap: var(--space-8); font: 500 13px/20px var(--font-sans); color: var(--text-2); }
+  .app-runlog__live { padding: 0 var(--space-6); border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); font: 600 11px/16px var(--font-sans); }
+  .app-runlog__empty { margin: 0; font: 400 13px/20px var(--font-sans); color: var(--text-3); }
+  .app-runlog__list { margin: 0; padding: var(--space-4) var(--space-12); list-style: none; max-height: 280px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-subtle); }
+  .app-runlog__line { display: flex; gap: var(--space-8); padding: var(--space-6) 0; border-top: 1px solid var(--border); }
+  .app-runlog__line:first-child { border-top: 0; }
+  .app-runlog__icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--text-3); }
+  .app-runlog__line--say .app-runlog__icon { color: var(--accent-text); }
+  .app-runlog__line--error .app-runlog__icon { color: var(--danger-text); }
+  .app-runlog__line--done .app-runlog__icon { color: var(--success); }
+  .app-runlog__body { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+  .app-runlog__text { font: 400 13px/20px var(--font-sans); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .app-runlog__line--tool .app-runlog__text { color: var(--text-2); }
+  .app-runlog__line--error .app-runlog__text { color: var(--danger-text); }
+  .app-runlog__detail { font: 400 12px/18px var(--font-mono); color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
   /* 파일 고르기 버튼 */
   .app-filepick { max-width: 240px; cursor: pointer; }
   .app-filepick__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

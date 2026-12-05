@@ -113,11 +113,12 @@ const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
   commute: { skill: 'commute', what: '회사마다 출퇴근 시간을 잰다' },
 }
 
-function buildPrompt(runId: string, task: Task, skills: string[], target: string | null): string {
+function buildPrompt(runId: string, task: Task, skills: string[], target: string | null, root: string): string {
   const t = TASK_TEXT[task]
   return [
     `jobvault 화면의 버튼으로 시작된 일이다. 사용자는 화면에서 진행 상황을 보고 있다.`,
     `실행 id: ${runId} (이미 시작됨. jv run start 를 다시 하지 않는다)`,
+    `데이터 폴더: ${root} (환경 변수 JOBVAULT_DATA 에도 있다. 파일을 읽을 때는 이 폴더를 본다)`,
     `할 일: ${t.what}.`,
     target ? `대상: ${target}` : '',
     skills.length > 0 ? `이번에 쓸 스킬: ${skills.join(', ')}` : '',
@@ -183,7 +184,7 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
   if (kind && skills.length === 0) throw new RunError('no-skills', '켜 둔 조사 스킬이 없습니다. 조사 소스에서 먼저 켜 주세요.')
 
   const { id } = ops.startRun(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills }, 'system')
-  const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null)
+  const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null, opts.root)
   const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
   const log = createWriteStream(join(opts.root, 'runs', `${id}.log`))
   log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
