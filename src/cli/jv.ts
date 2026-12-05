@@ -30,8 +30,8 @@ const HELP = `jv: jobvault 데이터 도구
   jv run finish <RUN-id> [--status done|failed|stopped]
                                        실행을 닫는다. 검사에 오류가 있으면 check-failed로 닫고 종료 코드 1
   jv watch add --name <회사> [--url <채용 페이지>] [--company <회사 id>]
-  jv watch set --name <회사> [--url <채용 페이지>] [--company <회사 id>] [--checked yes]
-                                       지켜볼 회사의 채용 페이지 주소를 고치거나 확인한 시각을 남긴다
+  jv watch set --name <회사> [--url <채용 페이지>] [--suggest <찾은 주소>] [--company <회사 id>] [--checked yes]
+                                       회사 채용 사이트를 고친다. 에이전트가 찾은 주소는 --suggest 로 남긴다(사람이 화면에서 확인)
   jv profile set <me|career|preferences|settings> [--file <json>]
                                        프로필이나 설정을 통째로 저장한다(메타 필드는 빼고 내용만)
   jv profile patch <me|career|preferences|settings> [--file <json>]
@@ -47,7 +47,7 @@ const HELP = `jv: jobvault 데이터 도구
   데이터 폴더는 JOBVAULT_DATA 환경 변수로 바꿀 수 있다(기본: ./data)
 `
 
-const STRING_OPT_NAMES = ['file', 'by', 'task', 'agent', 'mode', 'skills', 'skill', 'status', 'added', 'updated', 'note', 'name', 'url', 'company', 'checked', 'phase', 'run'] as const
+const STRING_OPT_NAMES = ['file', 'by', 'task', 'agent', 'mode', 'skills', 'skill', 'status', 'added', 'updated', 'note', 'name', 'url', 'company', 'checked', 'phase', 'run', 'suggest'] as const
 type StringOpt = (typeof STRING_OPT_NAMES)[number]
 const STRING_OPTIONS = Object.fromEntries(STRING_OPT_NAMES.map((k) => [k, { type: 'string' as const }])) as Record<StringOpt, { type: 'string' }>
 
@@ -269,7 +269,7 @@ function main() {
         if (sub === 'set') {
           const { values } = opts(rest)
           if (!values.name) fail('--name 이 필요합니다')
-          ops.updateWatch(root, values.name, { ...(values.url !== undefined ? { careersUrl: values.url || null } : {}), ...(values.company !== undefined ? { companyId: values.company || null } : {}), checked: values.checked === 'yes' }, actor(values.by))
+          ops.updateWatch(root, values.name, { ...(values.url !== undefined ? { careersUrl: values.url || null } : {}), ...(values.suggest !== undefined ? { suggestedUrl: values.suggest || null } : {}), ...(values.company !== undefined ? { companyId: values.company || null } : {}), checked: values.checked === 'yes' }, actor(values.by))
           out({ action: 'updated', name: values.name })
           return
         }

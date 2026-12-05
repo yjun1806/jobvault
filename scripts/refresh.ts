@@ -2,7 +2,7 @@
 //
 //   node scripts/refresh.ts --run RUN-… [--ids J-0001,J-0002] [--delay 3]
 //
-// 대상(--ids 가 없을 때): 합쳐지지 않았고, 제외하지 않았고, 열린 출처가 하나라도 있는 공고
+// 대상(--ids 가 없을 때): 합쳐지지 않았고, 제외하지 않았고, 열린 출처가 하나라도 있는 공고. 관심, 지원 중, 마감 임박 순으로 80곳까지
 // 처음 읽는 출처는 지문만 남긴다(바뀜 표시 없음). 다음부터 지문이 다르면 공고의 change에 바뀐 칸이 쌓이고 화면에 UP이 붙는다.
 //
 // 결과(표준 출력 한 줄 JSON):
@@ -12,7 +12,8 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { dataRoot } from '../src/core/store.ts'
-import { loadJobs, applyCheck, stepRun } from '../src/core/ops.ts'
+import { applyCheck, stepRun, recordCheckFailure } from '../src/core/ops.ts'
+import { refreshTargets } from '../src/core/refreshTargets.ts'
 import { fingerprint, deadlineOf, isClosed } from '../src/core/refresh.ts'
 
 const ROOT = process.cwd()
@@ -40,9 +41,9 @@ function script(skill: string): string | null {
   return null
 }
 
-const wanted = values.ids ? new Set(values.ids.split(',').map((x) => x.trim()).filter(Boolean)) : null
-const jobs = loadJobs(root).filter((j) => (wanted ? wanted.has(j.id) : j.mergedInto === null && j.triage !== 'skipped' && j.sources.some((x) => x.open)))
-const targets = jobs.flatMap((j) => j.sources.filter((x) => x.open || wanted).map((src) => ({ job: j, src })))
+const ids = values.ids ? values.ids.split(',').map((x) => x.trim()).filter(Boolean) : null
+const { targets } = refreshTargets(root, ids)
+const jobs = [...new Set(targets.map((t) => t.job.id))]
 if (targets.length === 0) {
   progress('다시 읽을 공고가 없습니다', 'done')
   console.log(JSON.stringify({ ok: true, checked: 0, changed: [], closed: [], first: 0, failed: [] }))
@@ -67,8 +68,9 @@ for (const [i, { job, src }] of targets.entries()) {
   let detail: Record<string, unknown> | null = null
   try { detail = JSON.parse(last) as Record<string, unknown> } catch { /* 아래에서 실패로 */ }
   if (!detail || detail.ok === false) {
-    // 읽지 못한 것은 마감으로 보지 않는다. 사이트가 늦거나 화면이 바뀐 것일 수 있다
+    // 한 번 못 읽은 것은 마감으로 보지 않는다(사이트가 늦거나 화면이 바뀐 것일 수 있다). 두 번 연달아면 내려간 공고로 본다
     failed.push({ id: job.id, url: src.url, message: String(detail?.message ?? (r.stderr || '결과를 읽지 못했습니다')).slice(0, 300) })
+    if (recordCheckFailure(root, job.id, src.url, 'system').closedNow) closed.push(job.id)
   } else {
     const res = applyCheck(root, job.id, { url: src.url, fingerprint: fingerprint(detail), open: !isClosed(detail), deadline: deadlineOf(detail) }, 'system')
     if (res.first) first++

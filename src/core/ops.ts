@@ -159,7 +159,7 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
       return { action: 'seen' as const, id: seen.id }
     }
 
-    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: null, fingerprint: null }
+    const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: null, fingerprint: null, failures: 0 }
     const sameCompany = jobs.filter((j) => j.companyId === inp.companyId)
 
     // 2. 같은 회사, 같은 직무명 → 출처만 더한다
@@ -373,7 +373,7 @@ export function finishRun(root: string, id: string, status: s.Run['status'], err
   })
 }
 
-// ---------------------------------------------------------------- 지켜볼 회사
+// ---------------------------------------------------------------- 회사 채용 사이트(watchlist.json)
 
 export function addWatch(root: string, entry: { name: string; careersUrl: string | null; companyId: string | null }, by: string): { action: 'added' | 'exists' } {
   return withLock(root, () => {
@@ -383,13 +383,13 @@ export function addWatch(root: string, entry: { name: string; careersUrl: string
       : { ...stamp(by), companies: [] }
     if (current.companies.some((c) => c.name === entry.name)) return { action: 'exists' as const }
     const kind = guessCareersKind(entry.careersUrl)
-    const next = touch({ ...current, companies: [...current.companies, { ...entry, kind, lastCheckedAt: null }] }, by)
-    writeJsonAtomic(path, validate(s.watchlist, next, '지켜볼 회사'))
+    const next = touch({ ...current, companies: [...current.companies, { ...entry, kind, lastCheckedAt: null, enabled: true, openCount: null, checkError: null, suggestedUrl: null }] }, by)
+    writeJsonAtomic(path, validate(s.watchlist, next, '회사 채용 사이트'))
     return { action: 'added' as const }
   })
 }
 
-function guessCareersKind(url: string | null): 'greeting' | 'greenhouse' | 'lever' | 'own' | 'unknown' {
+export function guessCareersKind(url: string | null): 'greeting' | 'greenhouse' | 'lever' | 'own' | 'unknown' {
   if (!url) return 'unknown'
   if (/greetinghr\.com/.test(url)) return 'greeting'
   if (/greenhouse\.io/.test(url)) return 'greenhouse'
@@ -458,7 +458,7 @@ export function removeWatch(root: string, name: string, by: string): void {
     const path = abs(root, 'watchlist.json')
     if (!existsSync(path)) return
     const cur = validate(s.watchlist, readJson(path), 'watchlist.json')
-    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies: cur.companies.filter((c) => c.name !== name) }, by), '지켜볼 회사'))
+    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies: cur.companies.filter((c) => c.name !== name) }, by), '회사 채용 사이트'))
   })
 }
 
@@ -538,19 +538,25 @@ export function addAppDocument(root: string, appId: string, input: { kind: 'port
   })
 }
 
-export function updateWatch(root: string, name: string, patch: { careersUrl?: string | null; companyId?: string | null; checked?: boolean }, by: string): void {
+export function updateWatch(root: string, name: string, patch: { careersUrl?: string | null; companyId?: string | null; checked?: boolean; enabled?: boolean; openCount?: number | null; checkError?: string | null; suggestedUrl?: string | null; confirmSuggested?: boolean }, by: string): void {
   withLock(root, () => {
     const path = abs(root, 'watchlist.json')
-    if (!existsSync(path)) throw new ValidationError('지켜볼 회사', [{ path: 'name', message: '지켜볼 회사 목록이 없습니다' }])
+    if (!existsSync(path)) throw new ValidationError('회사 채용 사이트', [{ path: 'name', message: '회사 채용 사이트 목록이 없습니다' }])
     const cur = validate(s.watchlist, readJson(path), 'watchlist.json')
-    if (!cur.companies.some((c) => c.name === name)) throw new ValidationError('지켜볼 회사', [{ path: 'name', message: `${name}이 목록에 없습니다` }])
+    if (!cur.companies.some((c) => c.name === name)) throw new ValidationError('회사 채용 사이트', [{ path: 'name', message: `${name}이 목록에 없습니다` }])
     const companies = cur.companies.map((c) => c.name !== name ? c : {
       ...c,
       ...(patch.careersUrl !== undefined ? { careersUrl: patch.careersUrl, kind: guessCareersKind(patch.careersUrl) } : {}),
       ...(patch.companyId !== undefined ? { companyId: patch.companyId } : {}),
       ...(patch.checked ? { lastCheckedAt: nowIso() } : {}),
+      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      ...(patch.openCount !== undefined ? { openCount: patch.openCount } : {}),
+      ...(patch.checkError !== undefined ? { checkError: patch.checkError } : {}),
+      ...(patch.suggestedUrl !== undefined ? { suggestedUrl: patch.suggestedUrl } : {}),
+      // 에이전트가 찾은 주소를 사람이 확인했다
+      ...(patch.confirmSuggested && c.suggestedUrl ? { careersUrl: c.suggestedUrl, kind: guessCareersKind(c.suggestedUrl), suggestedUrl: null, enabled: true } : {}),
     })
-    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies }, by), '지켜볼 회사'))
+    writeJsonAtomic(path, validate(s.watchlist, touch({ ...cur, companies }, by), '회사 채용 사이트'))
   })
 }
 
@@ -582,7 +588,7 @@ export function applyCheck(root: string, id: string, check: { url: string; finge
     const changed = first ? [] : changedLabels(src.fingerprint!, check.fingerprint)
     const closedNow = src.open && !check.open
     if (closedNow && !changed.includes('마감 여부')) changed.push('마감 여부')
-    const sources = job.sources.map((x) => (x === src ? { ...x, checkedAt: t, fingerprint: check.fingerprint, open: check.open, lastSeenAt: check.open ? t : x.lastSeenAt } : x))
+    const sources = job.sources.map((x) => (x === src ? { ...x, checkedAt: t, fingerprint: check.fingerprint, open: check.open, lastSeenAt: check.open ? t : x.lastSeenAt, failures: 0 } : x))
     const deadline = check.deadline && (check.deadline.date !== job.deadline.date || check.deadline.rolling !== job.deadline.rolling) ? check.deadline : job.deadline
     const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
     const change = changed.length === 0 ? job.change : { at: t, fields: unseen ? [...new Set([...job.change!.fields, ...changed])] : changed, rereadAt: null }
@@ -642,5 +648,28 @@ export function rereadJob(root: string, id: string, patch: unknown, by: string):
     const job = validate(s.job, readJson(path), `jobs/${id}.json`)
     const change = job.change ? { ...job.change, rereadAt: nowIso() } : null
     writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, change }, by), '공고'))
+  })
+}
+
+// 다시 읽기에 실패했을 때. 두 번 연달아 실패하면 내려간 공고로 보고 마감 처리한다
+export function recordCheckFailure(root: string, id: string, url: string, by: string): { closedNow: boolean } {
+  return withLock(root, () => {
+    const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
+    if (!existsSync(path)) return { closedNow: false }
+    const job = validate(s.job, readJson(path), `jobs/${id}.json`)
+    const key = normalizeUrl(url)
+    let closedNow = false
+    const t = nowIso()
+    const sources = job.sources.map((x) => {
+      if (normalizeUrl(x.url) !== key) return x
+      const failures = x.failures + 1
+      const close = x.open && failures >= 2
+      if (close) closedNow = true
+      return { ...x, failures, checkedAt: t, open: close ? false : x.open }
+    })
+    const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
+    const change = closedNow ? { at: t, fields: unseen ? [...new Set([...job.change!.fields, '마감 여부'])] : ['마감 여부'], rereadAt: null } : job.change
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, sources, change }, by), '공고'))
+    return { closedNow }
   })
 }

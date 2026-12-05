@@ -13,6 +13,7 @@ export const jobSource = z.strictObject({
   // 공고 최신화(scripts/refresh.ts)가 남기는 값. 마지막으로 상세를 다시 읽은 때와, 그때 내용의 지문
   checkedAt: isoDateTime.nullable().default(null),
   fingerprint: z.string().nullable().default(null),
+  failures: z.int().min(0).default(0), // 다시 읽기에 연달아 실패한 수. 2번이면 마감으로 본다
 })
 
 export const fit = z.strictObject({

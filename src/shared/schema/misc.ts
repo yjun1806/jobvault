@@ -1,4 +1,4 @@
-// 지켜볼 회사, 조사 소스 설정, 실행 기록, 설정, 규격 판
+// 회사 채용 사이트(watchlist.json), 조사 소스 설정, 실행 기록, 설정, 규격 판
 import { z } from 'zod'
 import { meta, nonEmpty, isoDateTime, webUrl, companyId, runId, skillName, SCHEMA_VERSION } from './common.ts'
 
@@ -10,6 +10,10 @@ export const watchlist = z.strictObject({
     careersUrl: webUrl.nullable(), // 모르면 null. 에이전트가 찾아 채운다
     kind: z.enum(['greeting', 'greenhouse', 'lever', 'own', 'unknown']),
     lastCheckedAt: isoDateTime.nullable(),
+    enabled: z.boolean().default(true), // 끄면 새 공고 찾기에서 이 회사 채용 사이트를 읽지 않는다
+    openCount: z.int().min(0).nullable().default(null), // 더할 때나 확인할 때 읽은 열린 공고 수
+    checkError: z.string().nullable().default(null), // 읽지 못했을 때 이유
+    suggestedUrl: webUrl.nullable().default(null), // 에이전트가 찾은 주소. 사람이 확인하면 careersUrl이 된다
   })),
 })
 

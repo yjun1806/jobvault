@@ -6,10 +6,18 @@ import * as ops from '../core/ops.ts'
 import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
 import { readRunLog } from './runlog.ts'
+import { parseCareerInput, checkCareerSite } from './careers.ts'
+import { computeTodo } from '../core/todo.ts'
 import { siteIcon } from './icons.ts'
 import { startResearch, detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
 
 const BY = 'user'
+
+function watchEntries(root: string): { name: string; careersUrl: string | null }[] {
+  const p = abs(root, 'watchlist.json')
+  if (!existsSync(p)) return []
+  try { return (JSON.parse(readFileSync(p, 'utf8')) as { companies?: { name: string; careersUrl: string | null }[] }).companies ?? [] } catch { return [] }
+}
 
 async function json(c: Context): Promise<Record<string, unknown>> {
   try {
@@ -94,9 +102,36 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     return c.json({ ok: true })
   })
 
+  // 회사 채용 사이트: 입력 하나(회사 이름 또는 채용 페이지 주소). 주소면 바로 열린 공고 수를 확인한다
   app.post('/api/watchlist', async (c) => {
-    const { name, url } = await json(c)
-    return c.json({ ok: true, ...ops.addWatch(root, { name: String(name ?? '').trim(), careersUrl: typeof url === 'string' && url.trim() ? url.trim() : null, companyId: null }, BY) })
+    const { input } = await json(c)
+    const text = String(input ?? '').trim()
+    if (!text) return c.json({ ok: false, message: '회사 이름이나 채용 페이지 주소를 적어 주세요' }, 400)
+    let entry
+    try { entry = parseCareerInput(root, text) } catch { return c.json({ ok: false, message: '주소를 읽지 못했습니다' }, 400) }
+    const r = ops.addWatch(root, entry, BY)
+    if (r.action === 'added' && entry.careersUrl) checkCareerSite(root, repoRoot, entry.name, entry.careersUrl)
+    return c.json({ ok: true, ...r, name: entry.name })
+  })
+  app.patch('/api/watchlist/:name', async (c) => {
+    const { enabled } = await json(c)
+    ops.updateWatch(root, c.req.param('name'), { enabled: Boolean(enabled) }, BY)
+    return c.json({ ok: true })
+  })
+  // 에이전트가 찾은 주소를 쓰기로 한다
+  app.post('/api/watchlist/:name/confirm', (c) => {
+    const name = c.req.param('name')
+    ops.updateWatch(root, name, { confirmSuggested: true }, BY)
+    const w = watchEntries(root).find((x) => x.name === name)
+    if (w?.careersUrl) checkCareerSite(root, repoRoot, name, w.careersUrl)
+    return c.json({ ok: true })
+  })
+  app.post('/api/watchlist/:name/check', (c) => {
+    const name = c.req.param('name')
+    const w = watchEntries(root).find((x) => x.name === name)
+    if (!w?.careersUrl) return c.json({ ok: false, message: '채용 페이지 주소가 없습니다' }, 400)
+    checkCareerSite(root, repoRoot, name, w.careersUrl)
+    return c.json({ ok: true })
   })
   app.delete('/api/watchlist/:name', (c) => {
     ops.removeWatch(root, c.req.param('name'), BY)
@@ -128,6 +163,12 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 
 export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   app.get('/api/agents', (c) => c.json(detectAgents(c.req.query('fresh') === '1')))
+  // 조사 미리 보기: 기계 단계와 에이전트가 할 일의 양
+  app.get('/api/todo', (c) => {
+    const task = c.req.query('task') === 'update-jobs' ? 'update-jobs' : 'find-jobs'
+    const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean)
+    return c.json(computeTodo(root, repoRoot, task, { ids: ids.length ? ids : null }))
+  })
   app.get('/api/browser', (c) => c.json(detectBrowser(c.req.query('fresh') === '1')))
 
   // 실행 기록을 사람이 읽을 줄로(화면이 진행 중에 몇 초마다 다시 읽는다)

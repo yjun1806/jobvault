@@ -1,10 +1,10 @@
 ---
 name: source-career-pages
-description: 지켜볼 회사(data/watchlist.json)의 채용 페이지에서 내 조건에 맞는 열린 공고를 찾아 jobvault에 더한다. 그리팅, 그린하우스, 레버, 자체 채용 페이지를 읽는다.
+description: 회사 채용 사이트(data/watchlist.json)로 더해 둔 회사의 채용 페이지에서 내 조건에 맞는 열린 공고를 찾아 jobvault에 더한다. 그리팅, 그린하우스, 레버, 자체 채용 페이지를 읽는다.
 jobvault:
   kind: source
   label: 채용 페이지
-  summary: 지켜볼 회사로 적어 둔 곳의 채용 페이지에서 열린 공고를 찾습니다.
+  summary: 더해 둔 회사의 채용 사이트에서 열린 공고를 찾습니다.
   needs: [browser]
 ---
 
@@ -12,7 +12,9 @@ jobvault:
 
 먼저 `jobvault-data` 스킬을 읽는다. 데이터는 `pnpm -s jv`로만 쓴다.
 
-이 스킬은 사용자가 지켜보겠다고 고른 회사만 본다. 회사 목록은 `data/watchlist.json`의 `companies`이고, 회사마다 `name`, `companyId`, `careersUrl`, `kind`(greeting, greenhouse, lever, own, unknown)가 있다. 목록이 비어 있으면 이 스킬은 할 일이 없다. 실행 기록에 `--status done --added 0 --note "지켜볼 회사가 없음"`을 남기고 끝낸다.
+이 스킬은 사용자가 조사 설정의 「회사 채용 사이트」에 더한 회사만 본다. 회사 목록은 `data/watchlist.json`의 `companies`이고, 회사마다 `name`, `companyId`, `careersUrl`, `kind`(greeting, greenhouse, lever, own, unknown), `enabled`가 있다. `enabled`가 `false`인 회사는 건너뛴다. 대상이 없으면 실행 기록에 `--status done --added 0 --note "회사 채용 사이트 없음"`을 남기고 끝낸다.
+
+목록에서 공고 주소를 모으면 상세를 열기 전에 `echo '[{"url":"…"}]' | pnpm -s jv seen filter`로 거르고 `fresh`만 연다. 조건에 안 맞아 뺀 공고는 `jv seen add`로 남긴다(`find-jobs`의 「공고 고르기」와 같다).
 
 ## 조건을 거르기로 옮기는 법
 
@@ -33,7 +35,7 @@ jobvault:
 1. **채용 페이지 주소 정하기**
    - `careersUrl`이 있으면 그것을 쓴다.
    - 비어 있으면 웹 검색으로 그 회사의 공식 채용 페이지를 찾는다. 회사 도메인이나 그리팅, 그린하우스, 레버 주소만 공식으로 본다. 채용 포털(원티드, 사람인 등)의 회사 페이지는 공식이 아니다.
-   - 찾은 주소는 `pnpm -s jv watch set --name <회사> --url <주소>`로 남긴다(페이지 종류도 다시 정해진다). 공식 채용 페이지라고 확신할 수 없으면 남기지 말고 실행 기록 메모에 「회사명: 찾은 주소(확인 필요)」를 적는다.
+   - 찾은 주소는 바로 쓰지 않고 `pnpm -s jv watch set --name <회사> --suggest <주소>`로 남긴다. 화면의 조사 설정에 「주소 확인 필요」로 뜨고, 사용자가 확인하면 다음 실행부터 쓴다. 이번 실행에서는 그 회사를 건너뛴다.
    - 못 찾으면 그 회사를 건너뛰고 메모에 「회사명: 채용 페이지 못 찾음」을 남긴다.
 2. **목록 읽기**: 아래 스크립트로 열린 공고 목록을 받는다.
 3. **고르기**: 위 조건으로 공고를 고른다. 상세 페이지는 이번 실행 전체에서 많아야 50건까지만 연다.

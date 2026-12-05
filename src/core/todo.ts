@@ -10,6 +10,7 @@ import { loadJobs } from './ops.ts'
 import { listInbox, type InboxItem } from './inbox.ts'
 import { currentPrefsKey } from './prefsKey.ts'
 import { listSkills } from './skills.ts'
+import { refreshTargets } from './refreshTargets.ts'
 
 export type Task = 'find-jobs' | 'update-jobs'
 
@@ -28,6 +29,7 @@ export type Todo = {
   companiesLeft: Record<string, number> // 소스마다 이번 상한 뒤에 남은 회사 수
   commute: { id: string; name: string; address: string }[]
   agentNeeded: boolean
+  refresh: { sources: number; jobs: number; left: number } | null // 공고 업데이트의 기계 단계가 다시 읽을 양(미리 보기)
 }
 
 function readOpt<T>(root: string, rel: string, schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }): T | null {
@@ -62,7 +64,7 @@ function needResearch(c: s.Company, skill: string, hot: boolean, now: number): C
   return null
 }
 
-export function computeTodo(root: string, repoRoot: string, task: Task, opts: { runId?: string | null; skip?: string[] } = {}): Todo {
+export function computeTodo(root: string, repoRoot: string, task: Task, opts: { runId?: string | null; skip?: string[]; ids?: string[] | null } = {}): Todo {
   const now = Date.now()
   const conf = readOpt<s.Sources>(root, 'sources.json', s.sources)
   const on = (name: string) => conf?.skills[name]?.enabled ?? false
@@ -121,5 +123,7 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
     : []
 
   const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length + commute.length > 0
-  return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, agentNeeded }
+  const rt = task === 'update-jobs' ? refreshTargets(root, opts.ids ?? null, now) : null
+  const refresh = rt ? { sources: rt.targets.length, jobs: new Set(rt.targets.map((t) => t.job.id)).size, left: rt.left } : null
+  return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, agentNeeded, refresh }
 }
