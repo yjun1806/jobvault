@@ -18,9 +18,15 @@
 | 사용자가 이렇게 말하면 | 쓸 스킬 |
 | --- | --- |
 | 데이터를 만들거나 고칠 때(항상) | `jobvault-data` |
+| 「새 공고 찾아 줘」, 「원티드에서 찾아 줘」 | `find-jobs` → 사이트마다 `source-*` |
+| 「이 공고 나랑 맞아?」, 새 공고가 생겼을 때 | `job-fit` |
+| 「숲메디 조사해 줘」, 「관심 회사 조사해 줘」 | `research-company` → `company-public`, `company-jobplanet`, `company-blind` |
 | 「출퇴근 시간 재 줘」, 회사 주소가 생겼을 때 | `commute` |
+| 「이력서로 이력 채워 줘」 | `resume-import` |
+| 「○○ 면접 준비해 줘」 | `interview-prep` |
+| 「이 지원 회고 써 줘」 | `retrospective` |
 
-조사 스킬(사이트별 공고 찾기, 회사 평판 조사, 적합도 판단 등)은 단계별로 더해지고 이 표도 함께 늘어난다.
+사이트별 조사 스킬(`source-*`, `company-*`)은 켜고 끄는 상태가 `data/sources.json`에 있다. 사용자가 사이트를 말하지 않으면 켜 둔 것만 쓴다. 화면 열기를 부탁받으면 `./jobvault`를 백그라운드로 실행한다.
 
 ## 스크립트가 고장 났을 때
 
