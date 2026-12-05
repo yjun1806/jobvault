@@ -26,7 +26,7 @@ import { Profile } from './pages/Profile.tsx'
 import { Sources } from './pages/Sources.tsx'
 import { Onboarding } from './pages/Onboarding.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
-import { RunProvider, RunPanel, useRunAgent } from './components/Run.tsx'
+import { RunProvider, RunPanel } from './components/Run.tsx'
 
 // 지도는 무거워서 열 때만 불러온다
 // 화면을 다시 빌드하면 예전 창이 찾는 지도 화면 파일이 없어진다. 그때는 새 코드를 받도록 한 번 새로고침한다
@@ -48,7 +48,7 @@ window.addEventListener('vite:preloadError', (e) => {
 })
 
 const TITLES: Record<string, string> = {
-  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 소스', profile: '찾는 조건',
+  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', map: '지도', sources: '조사 설정', profile: '찾는 조건',
 }
 
 function App() {
@@ -82,7 +82,7 @@ function App() {
   else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
   else if (page === 'profile') body = <Profile state={store.state} />
   else if (page === 'map') body = <Suspense fallback={<div className="ui-skeleton" style={{ height: 480 }} aria-busy="true" />}><MapPage state={store.state} /></Suspense>
-  else if (page === 'sources') body = <SourcesWithRun state={store.state} />
+  else if (page === 'sources') body = <Sources state={store.state} />
   else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
 
   // 처음이면(나와 찾는 조건이 없으면) 처음 설정부터. 한번 시작하면 「시작하기」를 누를 때까지 유지한다
@@ -102,9 +102,5 @@ function App() {
   )
 }
 
-function SourcesWithRun({ state }: { state: NonNullable<ReturnType<typeof useVault>['state']> }) {
-  const run = useRunAgent()
-  return <Sources state={state} onRun={(task) => run({ task })} />
-}
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

@@ -445,7 +445,7 @@ export function startResearch(opts: { root: string; repoRoot: string; agent: Age
     child.on('error', (e) => { entry.child = null; reject(e) })
   })
 
-  const todo = () => computeTodo(opts.root, opts.repoRoot, opts.task, { runId: id, skip })
+  const todo = () => computeTodo(opts.root, opts.repoRoot, opts.task, { runId: id, skip, ids: opts.ids ?? null })
 
   void (async () => {
     try {

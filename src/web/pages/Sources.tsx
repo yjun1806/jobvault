@@ -1,11 +1,17 @@
+// 조사 설정: 켜고 끄고 더하는 것만 있다. 조사 실행은 위쪽 막대의 「새 공고 찾기」와 「공고 업데이트」 두 가지뿐이다.
+//   공고 소스        사이트마다 켜기, 정렬, 사이트마다 새 공고 수
+//   회사 채용 사이트  회사마다 채용 페이지(입력 하나로 더하기, 열린 공고 수, 찾은 주소 확인)
+//   회사 평판과 정보  블라인드, 잡플래닛, 공개 정보. 켜 두면 공고 업데이트 때 아직 조사하지 않은 회사를 채운다
 import { useEffect, useState } from 'react'
+import { Trash, Plus, ArrowSquareOut, ArrowClockwise, Check } from '@phosphor-icons/react'
 import { SiteLogo } from '../components/SiteIcon.tsx'
-import { Trash, Plus, MagnifyingGlass } from '@phosphor-icons/react'
 import type { VaultState } from '../lib/types.ts'
-import { api, type SkillInfo } from '../lib/api.ts'
-import { Badge, Section, Empty } from '../components/ui.tsx'
-import { useSave, SaveStatus, Switch, TextInput } from '../components/forms.tsx'
+import { api, type SkillInfo, type Todo } from '../lib/api.ts'
+import { Badge, Section } from '../components/ui.tsx'
+import { useSave, SaveStatus, Switch, Segmented } from '../components/forms.tsx'
 import { relativeIso } from '../lib/format.ts'
+
+const CAREER_SKILL = 'source-career-pages'
 
 export function useSkills() {
   const [skills, setSkills] = useState<SkillInfo[] | null>(null)
@@ -17,37 +23,59 @@ export function useSkills() {
   return skills
 }
 
-export function Sources({ state, onRun }: { state: VaultState; onRun?: (kind: 'find-jobs' | 'research-company') => void }) {
+export function Sources({ state }: { state: VaultState }) {
   const skills = useSkills()
-  const enabled = (name: string) => state.singles.sources?.skills[name]?.enabled ?? false
-  const sourceSkills = (skills ?? []).filter((s) => s.kind === 'source')
+  const [todo, setTodo] = useState<Todo | null>(null)
+  // 회사 소스마다 「다음 업데이트 때 조사할 회사 수」를 보이려고 미리 보기를 읽는다. 켜고 끌 때마다 다시
+  const sourcesAt = state.singles.sources?.updatedAt
+  useEffect(() => { void api.todo('update-jobs').then(setTodo).catch(() => setTodo(null)) }, [sourcesAt])
+  const jobSkills = (skills ?? []).filter((s) => s.kind === 'source' && s.name !== CAREER_SKILL)
   const companySkills = (skills ?? []).filter((s) => s.kind === 'company')
-  const on = sourceSkills.filter((s) => enabled(s.name))
   return (
     <>
       <div className="app-head">
         <div className="app-head__text">
-          <h2 className="ui-heading ui-heading--1">공고를 찾는 곳 {sourceSkills.length}곳</h2>
-          <p>사이트마다 조사 스킬이 하나씩 있습니다. 켜 둔 곳만 에이전트가 찾아봅니다. 새 사이트 스킬은 git pull로 받으면 여기에 나타납니다.</p>
+          <h2 className="ui-heading ui-heading--1">조사 설정</h2>
+          <p>켜 둔 소스만 「새 공고 찾기」와 「공고 업데이트」에서 씁니다.</p>
         </div>
-        {onRun ? (
-          <button type="button" className="ui-btn ui-btn--primary ui-btn--lg" disabled={on.length === 0} onClick={() => onRun('find-jobs')}>
-            <MagnifyingGlass size={18} aria-hidden />{on.length > 0 ? `켜 둔 ${on.length}곳에서 공고 찾기` : '켠 곳이 없습니다'}
-          </button>
-        ) : null}
       </div>
-      <SkillGrid skills={sourceSkills} state={state} loading={skills === null} empty="아직 공고 조사 스킬이 없습니다." />
-      <Section title="회사 조사" desc="관심 공고의 회사를 조사할 때 씁니다. 로그인이 필요한 곳은 ego lite 브라우저에 로그인돼 있어야 합니다." actions={onRun ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => onRun('research-company')}>관심 회사 조사하기</button> : undefined}>
-        <SkillGrid skills={companySkills} state={state} loading={skills === null} empty="아직 회사 조사 스킬이 없습니다." />
+      <Section title="공고 소스" actions={<SearchOptions state={state} />}>
+        <SkillGrid skills={jobSkills} state={state} loading={skills === null} empty="아직 공고 소스 스킬이 없습니다. git pull로 받으면 나타납니다." />
       </Section>
-      <Section title="지켜볼 회사" divided desc="이 회사들의 채용 페이지는 「회사 채용 페이지」 스킬이 따로 확인합니다. 주소를 모르면 비워 두세요. 에이전트가 찾아 채웁니다.">
-        <Watchlist state={state} />
+      <Section title="회사 채용 사이트" divided actions={<CareerMasterSwitch state={state} />}>
+        <CareerSites state={state} />
+      </Section>
+      <Section title="회사 평판과 정보" divided>
+        <SkillGrid skills={companySkills} state={state} loading={skills === null} empty="아직 회사 소스 스킬이 없습니다." todo={todo} />
       </Section>
     </>
   )
 }
 
-export function SkillGrid({ skills, state, loading, empty }: { skills: SkillInfo[]; state: VaultState; loading: boolean; empty: string }) {
+// 정렬과 사이트마다 새 공고 수. 대화로 시킬 때도 같은 값을 쓰도록 설정 파일에 둔다
+function SearchOptions({ state }: { state: VaultState }) {
+  const cur = state.singles.settings
+  const search = cur?.search ?? { sort: 'latest' as const, limitPerSite: 30 }
+  const save = useSave()
+  const put = (next: Partial<typeof search>) => void save.run(() => api.putSingle('settings', {
+    defaultAgent: cur?.defaultAgent ?? null, browser: cur?.browser ?? 'ego-lite', mapSite: cur?.mapSite ?? 'naver', theme: cur?.theme ?? 'system',
+    search: { ...search, ...next },
+  }))
+  return (
+    <div className="app-searchopts">
+      <Segmented size="sm" label="정렬" value={search.sort} onChange={(sort) => put({ sort })} options={[['latest', '최신순'], ['popular', '인기순']]} />
+      <label className="app-searchopts__limit">
+        <span>사이트마다 새 공고</span>
+        <select className="ui-select ui-select--sm" value={search.limitPerSite} onChange={(e) => put({ limitPerSite: Number(e.target.value) })}>
+          {[10, 20, 30, 50].map((n) => <option key={n} value={n}>{n}건</option>)}
+        </select>
+      </label>
+      <SaveStatus state={save.state} />
+    </div>
+  )
+}
+
+export function SkillGrid({ skills, state, loading, empty, todo }: { skills: SkillInfo[]; state: VaultState; loading: boolean; empty: string; todo?: Todo | null }) {
   const save = useSave()
   if (loading) return <div className="ui-skeleton" style={{ height: 120 }} aria-busy="true" />
   if (skills.length === 0) return <p className="app-muted">{empty}</p>
@@ -56,17 +84,25 @@ export function SkillGrid({ skills, state, loading, empty }: { skills: SkillInfo
       <div className="app-srcgrid">
         {skills.map((s) => {
           const st = state.singles.sources?.skills[s.name]
+          const on = st?.enabled ?? false
           const login = st?.login.status
+          const pending = todo ? todo.companies.filter((c) => c.skill === s.name).length + (todo.companiesLeft[s.name] ?? 0) : 0
           return (
             <article className="app-src" key={s.name}>
               <div className="app-src__head">
                 <SiteLogo skill={s} label={s.label} />
                 <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div>{s.local ? <div className="app-src__meta">내가 고친 판</div> : null}</div>
-                <Switch label={`${s.label} 켜기`} checked={st?.enabled ?? false} onChange={(v) => void save.run(() => api.setSource(s.name, v), v ? `${s.label}을 켰습니다` : `${s.label}을 껐습니다`)} />
+                <Switch label={`${s.label} 켜기`} checked={on} onChange={(v) => void save.run(() => api.setSource(s.name, v), v ? `${s.label}을 켰습니다` : `${s.label}을 껐습니다`)} />
               </div>
               <p className="app-src__desc">{s.summary}</p>
               <div className="app-src__foot">
-                {s.needs.includes('login') ? (login === 'ok' ? <Badge tone="success">로그인됨</Badge> : login === 'login_required' ? <Badge tone="warning">로그인 필요</Badge> : <span className="ui-tag">로그인 필요</span>) : null}
+                {s.needs.includes('login') ? (
+                  <>
+                    {login === 'ok' ? <Badge tone="success">로그인됨</Badge> : <Badge tone="warning">로그인 필요</Badge>}
+                    {login !== 'ok' ? <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void save.run(() => api.loginOpen(s.name), 'ego lite에 로그인 창을 열었습니다. 직접 로그인해 주세요')}><ArrowSquareOut size={14} aria-hidden />로그인 창 열기</button> : null}
+                  </>
+                ) : null}
+                {on && s.kind === 'company' && pending > 0 ? <span className="app-saved">다음 업데이트 때 {pending}곳 조사</span> : null}
                 {st?.lastRunAt ? <span className="app-saved">{relativeIso(st.lastRunAt)} 조사</span> : null}
               </div>
             </article>
@@ -78,28 +114,69 @@ export function SkillGrid({ skills, state, loading, empty }: { skills: SkillInfo
   )
 }
 
-export function Watchlist({ state }: { state: VaultState }) {
-  const list = state.singles.watchlist?.companies ?? []
-  const [name, setName] = useState('')
-  const [url, setUrl] = useState('')
+function CareerMasterSwitch({ state }: { state: VaultState }) {
   const save = useSave()
+  const on = state.singles.sources?.skills[CAREER_SKILL]?.enabled ?? false
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {list.length === 0 ? <Empty compact icon={Plus} title="지켜볼 회사가 없습니다" text="가고 싶은 회사를 적어 두면 그 회사 채용 페이지의 새 공고도 찾습니다." /> : (
-        <ul className="app-todo">
-          {list.map((c) => (
-            <li className="app-todo__row" key={c.name}>
-              <div className="app-todo__what"><span className="app-todo__title">{c.name}</span><span className="app-todo__meta">{c.careersUrl ?? '채용 페이지 주소는 에이전트가 찾습니다'}</span></div>
-              {c.lastCheckedAt ? <span className="app-saved">{relativeIso(c.lastCheckedAt)} 확인</span> : null}
-              <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={`${c.name} 빼기`} onClick={() => void save.run(() => api.removeWatch(c.name), '뺐습니다')}><Trash size={16} /></button>
-            </li>
-          ))}
+    <span className="app-searchopts__limit">
+      <span>새 공고 찾기에 쓰기</span>
+      <Switch label="회사 채용 사이트에서도 공고 찾기" checked={on} onChange={(v) => void save.run(() => api.setSource(CAREER_SKILL, v))} />
+    </span>
+  )
+}
+
+// 회사 채용 사이트: 입력 하나(회사 이름 또는 채용 페이지 주소)로 더한다. 주소면 바로 열린 공고 수를 확인한다
+export function CareerSites({ state }: { state: VaultState }) {
+  const list = state.singles.watchlist?.companies ?? []
+  const masterOn = state.singles.sources?.skills[CAREER_SKILL]?.enabled ?? false
+  const [input, setInput] = useState('')
+  const [checking, setChecking] = useState<string[]>([])
+  const save = useSave()
+  const add = () => void save.run(async () => {
+    const r = await api.addCareer(input)
+    if (/^https?:/i.test(input.trim())) setChecking((c) => [...c, r.name])
+    setInput('')
+  }, '더했습니다')
+  return (
+    <div className="app-careers">
+      {!masterOn && list.length > 0 ? <p className="app-muted">위 스위치가 꺼져 있어서 새 공고 찾기에서 이 목록을 읽지 않습니다.</p> : null}
+      {list.length > 0 ? (
+        <ul className="app-careers__list">
+          {list.map((c) => {
+            const isChecking = checking.includes(c.name) && c.openCount === null && c.checkError === null
+            return (
+              <li className="app-careers__row" key={c.name} data-off={c.enabled ? undefined : 'true'}>
+                <div className="app-careers__what">
+                  <span className="app-careers__name">{c.name}</span>
+                  {c.careersUrl ? <a className="app-careers__url" href={c.careersUrl} target="_blank" rel="noreferrer noopener">{c.careersUrl.replace(/^https?:\/\//, '')}</a>
+                    : c.suggestedUrl ? <span className="app-careers__url">찾은 주소: {c.suggestedUrl.replace(/^https?:\/\//, '')}</span>
+                    : <span className="app-careers__url">주소는 다음 새 공고 찾기 때 에이전트가 찾습니다</span>}
+                </div>
+                <div className="app-careers__state">
+                  {c.suggestedUrl && !c.careersUrl ? (
+                    <>
+                      <Badge tone="warning">주소 확인 필요</Badge>
+                      <a className="ui-btn ui-btn--ghost ui-btn--sm" href={c.suggestedUrl} target="_blank" rel="noreferrer noopener"><ArrowSquareOut size={14} aria-hidden />열어 보기</a>
+                      <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => void save.run(() => api.confirmCareer(c.name), '이 주소를 씁니다')}><Check size={14} aria-hidden />이 주소 쓰기</button>
+                    </>
+                  ) : isChecking ? <span className="app-saved"><span className="ui-spinner" aria-hidden />열린 공고 확인 중</span>
+                    : c.checkError ? (
+                      <>
+                        <Badge tone="warning">읽지 못함</Badge>
+                        <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" title={c.checkError} onClick={() => { setChecking((x) => [...x, c.name]); void save.run(() => api.checkCareer(c.name)) }}><ArrowClockwise size={14} aria-hidden />다시 확인</button>
+                      </>
+                    ) : c.openCount !== null ? <span className="app-saved">열린 공고 {c.openCount}건</span> : null}
+                </div>
+                <Switch label={`${c.name} 켜기`} checked={c.enabled} onChange={(v) => void save.run(() => api.setCareerEnabled(c.name, v))} />
+                <button type="button" className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm" aria-label={`${c.name} 빼기`} onClick={() => void save.run(() => api.removeWatch(c.name), '뺐습니다')}><Trash size={16} /></button>
+              </li>
+            )
+          })}
         </ul>
-      )}
-      <form className="app-toolbar" style={{ alignItems: 'flex-end' }} onSubmit={(e) => { e.preventDefault(); void save.run(async () => { await api.addWatch(name, url); setName(''); setUrl('') }, '더했습니다') }}>
-        <div style={{ flex: '1 1 180px' }}><TextInput label="회사 이름" value={name} onChange={setName} /></div>
-        <div style={{ flex: '2 1 260px' }}><TextInput label="채용 페이지 주소" optional value={url} onChange={setUrl} placeholder="https://" /></div>
-        <button type="submit" className="ui-btn ui-btn--secondary" disabled={!name.trim()}><Plus size={16} aria-hidden />더하기</button>
+      ) : null}
+      <form className="app-careers__add" onSubmit={(e) => { e.preventDefault(); if (input.trim()) add() }}>
+        <input className="ui-input" aria-label="회사 이름 또는 채용 페이지 주소" placeholder="회사 이름 또는 채용 페이지 주소(예: https://boards.greenhouse.io/회사)" value={input} onChange={(e) => setInput(e.target.value)} />
+        <button type="submit" className="ui-btn ui-btn--secondary" disabled={!input.trim()}><Plus size={16} aria-hidden />더하기</button>
       </form>
       <SaveStatus state={save.state} />
     </div>

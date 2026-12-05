@@ -46,8 +46,8 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
 
   if (jobs.length === 0 && apps.length === 0) {
     return (
-      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 소스에서 사이트를 켜고 공고 찾기를 누르거나, 이 저장소에서 띄운 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요. 찾는 대로 여기에 바로 나타납니다.">
-        <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 소스로 가기</a>
+      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 설정에서 공고 소스를 켜고 위쪽의 「새 공고 찾기」를 누르거나, 이 저장소에서 띄운 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요. 찾는 대로 여기에 바로 나타납니다.">
+        <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 설정으로 가기</a>
       </Empty>
     )
   }

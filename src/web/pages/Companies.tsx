@@ -54,7 +54,7 @@ function CompanyDetail({ c, state }: { c: Company; state: VaultState }) {
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-          <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'research-company', target: `${c.name} (companies/${c.id}.json)` })}>{c.researchedAt ? '다시 조사하기' : '조사하기'}</button>
+          {jobs.length > 0 ? <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'update-jobs', ids: jobs.map((j) => j.id) })}>이 회사 업데이트</button> : null}
           <span className="app-saved">{c.researchedAt ? `${monthDayTime(c.researchedAt)} 조사` : '아직 조사 전'}</span>
         </div>
       </div>

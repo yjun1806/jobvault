@@ -51,6 +51,7 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     ops.setJob(root, c.req.param('id'), await json(c), BY)
     return c.json({ ok: true })
   })
+  app.post('/api/jobs/viewed-all', (c) => c.json({ ok: true, count: ops.markAllViewed(root, BY) }))
   app.post('/api/jobs/:id/viewed', (c) => {
     ops.markViewed(root, c.req.param('id'), BY)
     return c.json({ ok: true })

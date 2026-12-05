@@ -2,19 +2,18 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
 import type { Run, VaultState } from '../lib/types.ts'
-import { api, errorText, type AgentInfo, type BrowserInfo, type LogLine } from '../lib/api.ts'
+import { api, errorText, type AgentInfo, type BrowserInfo, type LogLine, type Todo } from '../lib/api.ts'
 import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
 
-export type RunTask = 'find-jobs' | 'research-company' | 'import-resume' | 'commute'
-type Request = { task: RunTask; target?: string | null }
+export type RunTask = 'find-jobs' | 'update-jobs' | 'import-resume'
+type Request = { task: RunTask; target?: string | null; ids?: string[] }
 
 const TASK_TITLE: Record<RunTask, string> = {
-  'find-jobs': '공고 찾기',
-  'research-company': '회사 조사',
+  'find-jobs': '새 공고 찾기',
+  'update-jobs': '공고 업데이트',
   'import-resume': '이력서로 이력 채우기',
-  commute: '출퇴근 시간 재기',
 }
 
 const Ctx = createContext<(r: Request) => void>(() => {})
@@ -37,10 +36,16 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   const [skip, setSkip] = useState<string[]>([])
   const [checking, setChecking] = useState(false)
   const save = useSave()
-  const needsLoginCheck = req.task === 'research-company' || req.task === 'find-jobs'
+  const needsLoginCheck = req.task === 'update-jobs' || req.task === 'find-jobs'
+  const [todo, setTodo] = useState<Todo | null>(null)
+  useEffect(() => {
+    if (req.task === 'find-jobs' || req.task === 'update-jobs') void api.todo(req.task, req.ids).then(setTodo).catch(() => setTodo(null))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const needsBrowser = req.task !== 'import-resume'
   const browser = useBrowser()
   const noBrowser = needsBrowser && browser.info !== null && !browser.info.installed
+  const sourceOn = Object.entries(state.singles.sources?.skills ?? {}).some(([k, v]) => v.enabled && k.startsWith('source-'))
+  const noSource = req.task === 'find-jobs' && !sourceOn
 
   useEffect(() => {
     void api.agents().then((a) => {
@@ -53,7 +58,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   const recheck = async () => {
     setChecking(true)
     try {
-      const r = await api.loginCheck(req.task === 'research-company' ? 'company' : 'source')
+      const r = await api.loginCheck(req.task === 'update-jobs' ? 'company' : 'source')
       setLogin(r.result)
     } catch (e) {
       setLogin([])
@@ -81,12 +86,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
           <button type="button" className="ui-dialog__close" aria-label="닫기" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="ui-dialog__body" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          {req.task === 'find-jobs' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span style={{ font: '500 13px/20px var(--font-sans)', color: 'var(--text-2)' }}>조사할 곳 {enabledSources.length}곳</span>
-              <div className="app-chips">{enabledSources.map((s) => <span className="ui-tag" key={s}>{s}</span>)}</div>
-            </div>
-          ) : null}
+          <RunPreview req={req} state={state} todo={todo} />
 
           {needsLoginCheck && (checking || (login && login.length > 0)) ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -115,14 +115,14 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
 
           <div className="ui-alert" role="note">
             <Info size={20} aria-hidden />
-            <div className="ui-alert__body"><div className="ui-alert__text">에이전트는 이 저장소의 스킬로 일하고 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 조건과 이력은 그 에이전트를 만든 회사의 서비스로 전달됩니다. 브라우저가 필요한 곳은 ego lite를 추천합니다.</div></div>
+            <div className="ui-alert__body"><div className="ui-alert__text">사이트는 ego lite로 읽고, 에이전트는 이 저장소의 스킬로 일해 결과를 data 폴더에 씁니다. 에이전트가 읽는 내 조건과 이력은 그 에이전트를 만든 회사의 서비스로 전달됩니다.</div></div>
           </div>
         </div>
         <div className="ui-dialog__foot">
           <span style={{ marginRight: 'auto' }}><SaveStatus state={save.state} /></span>
           <button type="button" className="ui-btn ui-btn--secondary" onClick={onClose}>취소</button>
-          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0 || noBrowser}
-            onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, skipLogin: skip }); onClose() }, '시작했습니다')}>
+          <button type="button" className="ui-btn ui-btn--primary" disabled={!agents?.some((a) => a.ready && a.id === agent) || checking || blocked.length > 0 || noBrowser || noSource}
+            onClick={() => void save.run(async () => { await api.startRun({ agent, task: req.task, target: req.target ?? null, ids: req.ids, skipLogin: skip }); onClose() }, '시작했습니다')}>
             <MagnifyingGlass size={18} aria-hidden />{blocked.length > 0 ? '로그인이 필요합니다' : '시작'}
           </button>
         </div>
@@ -300,4 +300,43 @@ export function BrowserCheck({ info, onRecheck }: { info: BrowserInfo | null; on
       </div>
     </div>
   )
+}
+
+// 실행 전에 무엇을 얼마나 하는지 보인다
+function RunPreview({ req, state, todo }: { req: Request; state: VaultState; todo: Todo | null }) {
+  const enabled = Object.entries(state.singles.sources?.skills ?? {}).filter(([, v]) => v.enabled).map(([k]) => k)
+  const search = state.singles.settings?.search ?? { sort: 'latest', limitPerSite: 30 }
+  const careers = (state.singles.watchlist?.companies ?? []).filter((c) => c.enabled && c.careersUrl).length
+  const label = (name: string) => name.replace(/^(source|company)-/, '')
+  if (req.task === 'find-jobs') {
+    const jobSources = enabled.filter((k) => k.startsWith('source-') && k !== 'source-career-pages')
+    const careerOn = enabled.includes('source-career-pages')
+    return (
+      <div className="app-preview">
+        {jobSources.length === 0 && !careerOn
+          ? <p>켠 공고 소스가 없습니다. <a className="app-link-text" href="#/sources">조사 설정</a>에서 먼저 켜 주세요.</p>
+          : <p>공고 소스 {jobSources.length}곳{careerOn ? `, 회사 채용 사이트 ${careers}곳` : ''}. {search.sort === 'popular' ? '인기순' : '최신순'}, 사이트마다 새 공고 {search.limitPerSite}건까지.</p>}
+        {todo && todo.queryNeeded.length > 0 ? <p className="app-muted">처음이거나 찾는 조건이 바뀌어서, 에이전트가 먼저 {todo.queryNeeded.map(label).join(', ')}의 검색 조건을 정합니다.</p> : null}
+        {todo && todo.judge.length > 0 ? <p className="app-muted">지난번에 읽어 두고 고르지 못한 공고 {todo.judge.length}건도 이번에 고릅니다.</p> : null}
+      </div>
+    )
+  }
+  if (req.task === 'update-jobs') {
+    if (!todo) return <div className="ui-skeleton" style={{ height: 48 }} />
+    const bySkill = new Map<string, number>()
+    for (const c of todo.companies) bySkill.set(c.skill, (bySkill.get(c.skill) ?? 0) + 1)
+    const rows = [
+      todo.refresh ? `공고 ${todo.refresh.jobs}건 다시 확인${todo.refresh.left ? `(남은 출처 ${todo.refresh.left}곳은 다음에)` : ''}` : null,
+      ...[...bySkill].map(([k, n]) => `${label(k)} ${n}곳 조사${todo.companiesLeft[k] ? `(남은 ${todo.companiesLeft[k]}곳)` : ''}`),
+      todo.commute.length ? `출퇴근 ${todo.commute.length}곳` : null,
+      todo.reread.length ? `바뀐 공고 ${todo.reread.length}건 다시 읽기` : null,
+    ].filter(Boolean)
+    return (
+      <div className="app-preview">
+        {rows.length > 0 ? <ul>{rows.map((r) => <li key={r}>{r}</li>)}</ul> : <p>지금 다시 확인할 공고나 조사할 회사가 없습니다. 24시간 안에 확인한 공고는 건너뜁니다.</p>}
+        <p className="app-muted">공고 다시 확인은 에이전트 없이 합니다. 에이전트는 바뀐 공고 다시 읽기, 회사 조사, 출퇴근이 있을 때만 띄웁니다.</p>
+      </div>
+    )
+  }
+  return null
 }

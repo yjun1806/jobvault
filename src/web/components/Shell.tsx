@@ -1,6 +1,7 @@
 // 바깥 틀: 왼쪽 메뉴, 위 막대, 연결 표시, 검사 알림
 import type { ReactNode } from 'react'
-import { House, MagnifyingGlass, Kanban, Buildings, LockSimple, MapPin, Compass, Sliders, WarningCircle } from '@phosphor-icons/react'
+import { House, MagnifyingGlass, Kanban, Buildings, LockSimple, MapPin, GearSix, Sliders, WarningCircle, ArrowsClockwise } from '@phosphor-icons/react'
+import { useRunAgent } from './Run.tsx'
 import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
 import type { VaultState } from '../lib/types.ts'
@@ -15,7 +16,7 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
     { page: 'applications', label: '지원', icon: Kanban, group: 1 },
     { page: 'companies', label: '회사', icon: Buildings, group: 1 },
     { page: 'map', label: '지도', icon: MapPin, group: 1 },
-    { page: 'sources', label: '조사 소스', icon: Compass, group: 2 },
+    { page: 'sources', label: '조사 설정', icon: GearSix, group: 2 },
     { page: 'profile', label: '찾는 조건', icon: Sliders, group: 2 },
   ]
   const errors = state?.issues.filter((i) => i.level === 'error') ?? []
@@ -55,11 +56,12 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
       <div className="app-body">
         <header className="app-top">
           <h1 className="app-top__title">{title}</h1>
-          <div className="app-top__spacer" />
-          <span className={`app-live${live ? '' : ' app-live--off'}`} role="status">
+          <span className={`app-live${live ? '' : ' app-live--off'}`} role="status" title={live ? 'data 폴더를 보고 있습니다. 파일이 바뀌면 바로 반영합니다' : '서버와 연결이 끊겼습니다. 다시 붙는 중입니다'}>
             <span className="app-live__dot" aria-hidden />
-            {live ? 'data 폴더를 보고 있습니다' : '서버와 연결이 끊겼습니다. 다시 붙는 중입니다'}
+            {live ? '연결됨' : '다시 붙는 중'}
           </span>
+          <div className="app-top__spacer" />
+          <ResearchButtons />
         </header>
         {errors.length > 0 ? (
           <div style={{ padding: 'var(--space-16) var(--space-32) 0' }}>
@@ -77,6 +79,17 @@ export function Shell({ page, title, state, live, children }: { page: string; ti
         ) : null}
         <main className="app-main" id="main">{children}</main>
       </div>
+    </div>
+  )
+}
+
+// 이 사이트의 조사는 두 가지다. 모든 화면에서 같은 자리에 둔다
+function ResearchButtons() {
+  const run = useRunAgent()
+  return (
+    <div className="app-top__actions">
+      <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={() => run({ task: 'update-jobs' })}><ArrowsClockwise size={16} aria-hidden />공고 업데이트</button>
+      <button type="button" className="ui-btn ui-btn--primary ui-btn--sm" onClick={() => run({ task: 'find-jobs' })}><MagnifyingGlass size={16} aria-hidden />새 공고 찾기</button>
     </div>
   )
 }

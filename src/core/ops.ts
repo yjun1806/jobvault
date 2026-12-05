@@ -673,3 +673,19 @@ export function recordCheckFailure(root: string, id: string, url: string, by: st
     return { closedNow }
   })
 }
+
+// 공고 목록의 「모두 본 것으로」: NEW와 UP을 한 번에 끈다
+export function markAllViewed(root: string, by: string): number {
+  return withLock(root, () => {
+    let n = 0
+    const t = nowIso()
+    for (const job of loadJobs(root)) {
+      const isNew = job.triage === 'new' && job.viewedAt === null
+      const isUp = job.change !== null && (job.viewedAt === null || job.change.at > job.viewedAt)
+      if (!isNew && !isUp) continue
+      writeJsonAtomic(abs(root, `jobs/${job.id}.json`), validate(s.job, touch({ ...job, viewedAt: t }, by), '공고'))
+      n++
+    }
+    return n
+  })
+}

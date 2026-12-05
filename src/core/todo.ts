@@ -102,9 +102,10 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
     const ids = [...new Set(fresh.map((j) => j.companyId))].slice(0, LIMITS.newJobCompanies)
     pool = ids.map((id, i) => ({ c: byId.get(id)!, hot: true, rank: i })).filter((x) => x.c)
   } else {
-    const live = jobs.filter((j) => j.triage !== 'skipped' && j.sources.some((x) => x.open))
+    const scoped = opts.ids?.length ? new Set(opts.ids) : null
+    const live = jobs.filter((j) => (scoped ? scoped.has(j.id) : j.triage !== 'skipped' && j.sources.some((x) => x.open)))
     const hotIds = new Set([...live.filter((j) => j.triage === 'interested').map((j) => j.companyId), ...activeApp])
-    const ids = [...new Set(live.map((j) => j.companyId).concat([...activeApp]))]
+    const ids = [...new Set(live.map((j) => j.companyId).concat(scoped ? [] : [...activeApp]))]
     pool = ids.map((id) => ({ c: byId.get(id)!, hot: hotIds.has(id), rank: hotIds.has(id) ? 0 : 1 })).filter((x) => x.c).sort((a, b) => a.rank - b.rank)
   }
   const todoCompanies: CompanyTodo[] = []

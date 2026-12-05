@@ -43,7 +43,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   const duplicates = all.filter((j) => j.possibleDuplicateOf.length > 0)
 
   if (all.length === 0) {
-    return <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 소스에서 공고 찾기를 누르거나, 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요." />
+    return <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="위쪽의 「새 공고 찾기」를 누르거나, 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요." />
   }
 
   return (
@@ -53,6 +53,9 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
           <h2 className="ui-heading ui-heading--1">공고 {all.length}건</h2>
           <p>같은 공고가 여러 사이트에 있으면 한 줄에 출처가 여러 개 붙습니다.</p>
         </div>
+        {all.some((j) => { const f = jobFlags(j); return f.isNew || f.isUp }) ? (
+          <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => void api.markAllViewed()}>NEW, UP 모두 본 것으로</button>
+        ) : null}
       </div>
       <div className="app-split">
         <div className="app-split__list">

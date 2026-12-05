@@ -6,7 +6,7 @@ import { api, type AgentInfo } from '../lib/api.ts'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
 import { AgentPicker, RunLog, BrowserCheck, useBrowser } from '../components/Run.tsx'
 import { useSave, SaveStatus } from '../components/forms.tsx'
-import { SkillGrid, Watchlist, useSkills } from './Sources.tsx'
+import { SkillGrid, CareerSites, useSkills } from './Sources.tsx'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 
 const STEPS = [
@@ -131,10 +131,10 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
           ) : null}
           {step === 4 ? (
             <>
-              <Head title="어디서 찾을까요?" text="켜 둔 사이트에서만 공고를 찾습니다. 가고 싶은 회사가 있으면 아래에 적어 두세요." />
-              <SkillGrid skills={(skills ?? []).filter((s) => s.kind === 'source')} state={state} loading={skills === null} empty="아직 공고 조사 스킬이 없습니다. git pull로 받으면 나타납니다." />
-              <h3 className="ui-heading ui-heading--3" style={{ margin: 0 }}>지켜볼 회사</h3>
-              <Watchlist state={state} />
+              <Head title="어디서 찾을까요?" text="켜 둔 사이트에서만 공고를 찾습니다. 가고 싶은 회사가 있으면 회사 이름이나 채용 페이지 주소를 더해 두세요." />
+              <SkillGrid skills={(skills ?? []).filter((s) => s.kind === 'source' && s.name !== 'source-career-pages')} state={state} loading={skills === null} empty="아직 공고 소스 스킬이 없습니다. git pull로 받으면 나타납니다." />
+              <h3 className="ui-heading ui-heading--3" style={{ margin: 0 }}>회사 채용 사이트</h3>
+              <CareerSites state={state} />
               <div className="app-toolbar">
                 <button type="button" className="ui-btn ui-btn--secondary" onClick={prev}>이전</button>
                 <span style={{ flex: 1 }} />

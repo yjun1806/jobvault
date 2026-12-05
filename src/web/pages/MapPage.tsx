@@ -50,7 +50,7 @@ export function MapPage({ state }: { state: VaultState }) {
           <p>{prefs.commute.from}에서 출발, 한도 {limit}분. 시간은 네이버 지도 길찾기에서 읽은 값입니다.</p>
         </div>
         <Segmented label="보일 회사" value={scope} onChange={setScope} options={[['mine', '관심과 지원'], ['all', '모든 회사']]} />
-        {missing > 0 ? <button type="button" className="ui-btn ui-btn--secondary" onClick={() => run({ task: 'commute' })}>좌표 없는 {missing}곳 재기</button> : null}
+        {missing > 0 ? <button type="button" className="ui-btn ui-btn--secondary" title="공고 업데이트가 주소는 있고 출퇴근 시간이 없는 회사를 잽니다" onClick={() => run({ task: 'update-jobs' })}>공고 업데이트로 {missing}곳 재기</button> : null}
       </div>
       <div className="app-cols" style={{ gap: 24 }}>
         <ol className="app-todo" style={{ flex: '1 1 320px', maxWidth: 380, alignSelf: 'flex-start' }} aria-label="가까운 순서">

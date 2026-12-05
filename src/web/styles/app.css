@@ -128,7 +128,7 @@
   .app-sources a { color: var(--accent-text); }
   .app-sources span { color: var(--text-3); font: 400 12px/16px var(--font-mono); }
 
-  /* 조사 소스(사이트별 스킬) */
+  /* 조사 설정(사이트별 스킬) */
   .app-srcgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-16); }
   .app-src { display: flex; flex-direction: column; gap: var(--space-12); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
   .app-src__head { display: flex; align-items: center; gap: var(--space-10); }
@@ -206,6 +206,29 @@
   .app-steps a { color: var(--accent-text); }
   .app-ready { display: flex; flex-direction: column; gap: var(--space-8); }
   .app-ready__label { font: 500 14px/20px var(--font-sans); color: var(--text); }
+  /* 위쪽 막대의 조사 두 버튼 */
+  .app-top__actions { display: flex; align-items: center; gap: var(--space-8); }
+  /* 조사 설정 */
+  .app-searchopts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+  .app-searchopts__limit { display: inline-flex; align-items: center; gap: var(--space-8); font: 400 13px/20px var(--font-sans); color: var(--text-2); }
+  .app-searchopts__limit .ui-select { width: auto; }
+  .app-careers { display: flex; flex-direction: column; gap: var(--space-12); }
+  .app-careers__list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+  .app-careers__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-top: 1px solid var(--border); }
+  .app-careers__row:first-child { border-top: 0; }
+  .app-careers__row[data-off] .app-careers__what { opacity: 0.55; }
+  .app-careers__what { display: flex; flex-direction: column; gap: 2px; flex: 1 1 240px; min-width: 0; }
+  .app-careers__name { font: 600 14px/20px var(--font-sans); color: var(--text); }
+  .app-careers__url { font: 400 12px/16px var(--font-sans); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  a.app-careers__url:hover { color: var(--accent-text); }
+  .app-careers__state { display: flex; align-items: center; gap: var(--space-8); }
+  .app-careers__add { display: flex; gap: var(--space-8); }
+  .app-careers__add .ui-input { flex: 1; }
+  .app-link-text { color: var(--accent-text); }
+  /* 실행 창 미리 보기 */
+  .app-preview { display: flex; flex-direction: column; gap: var(--space-6); font: 400 14px/22px var(--font-sans); color: var(--text); }
+  .app-preview p { margin: 0; }
+  .app-preview ul { margin: 0; padding-left: var(--space-20); }
   /* 파일 고르기 버튼 */
   .app-filepick { max-width: 240px; cursor: pointer; }
   .app-filepick__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -31,12 +31,17 @@ export const api = {
   putSingle: (name: string, body: Record<string, unknown>) => call('PUT', `/api/singles/${name}`, body),
   addResume: (form: FormData) => call<{ id: string }>('POST', '/api/resumes', form),
   setSource: (skill: string, enabled: boolean) => call('POST', `/api/sources/${skill}`, { enabled }),
-  addWatch: (name: string, url: string) => call('POST', '/api/watchlist', { name, url }),
+  addCareer: (input: string) => call<{ action: 'added' | 'exists'; name: string }>('POST', '/api/watchlist', { input }),
+  setCareerEnabled: (name: string, enabled: boolean) => call('PATCH', `/api/watchlist/${encodeURIComponent(name)}`, { enabled }),
+  confirmCareer: (name: string) => call('POST', `/api/watchlist/${encodeURIComponent(name)}/confirm`),
+  checkCareer: (name: string) => call('POST', `/api/watchlist/${encodeURIComponent(name)}/check`),
+  todo: async (task: 'find-jobs' | 'update-jobs', ids?: string[]) => (await fetch(`/api/todo?task=${task}${ids?.length ? `&ids=${ids.join(',')}` : ''}`)).json() as Promise<Todo>,
+  markAllViewed: () => call('POST', '/api/jobs/viewed-all'),
   removeWatch: (name: string) => call('DELETE', `/api/watchlist/${encodeURIComponent(name)}`),
   skills: async () => (await fetch('/api/skills')).json() as Promise<SkillInfo[]>,
   browser: async (fresh = false) => (await fetch(`/api/browser${fresh ? '?fresh=1' : ''}`)).json() as Promise<BrowserInfo>,
   agents: async (fresh = false) => (await fetch(`/api/agents${fresh ? '?fresh=1' : ''}`)).json() as Promise<AgentInfo[]>,
-  startRun: (body: { agent: string; task: string; target?: string | null; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
+  startRun: (body: { agent: string; task: string; target?: string | null; ids?: string[]; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
   stopRun: (id: string) => call('POST', `/api/runs/${id}/stop`),
   runLog: async (id: string) => {
     const res = await fetch(`/api/runs/${encodeURIComponent(id)}/log`)
@@ -44,6 +49,19 @@ export const api = {
   },
   loginCheck: (kind: 'source' | 'company') => call<{ result: { name: string; label: string; status: 'ok' | 'login_required' | 'unknown' }[] }>('POST', '/api/login-check', { kind }),
   loginOpen: (skill: string) => call<{ ok: boolean }>('POST', '/api/login-open', { skill }),
+}
+
+export type Todo = {
+  task: 'find-jobs' | 'update-jobs'
+  queryNeeded: string[]
+  manualSources: string[]
+  judge: { file: string; skill: string; url: string; title: string }[]
+  reread: { id: string; title: string; fields: string[] }[]
+  companies: { id: string; name: string; skill: string; reason: string }[]
+  companiesLeft: Record<string, number>
+  commute: { id: string; name: string }[]
+  agentNeeded: boolean
+  refresh: { sources: number; jobs: number; left: number } | null
 }
 
 export type LogLine = { kind: 'say' | 'tool' | 'error' | 'done'; text: string; detail?: string }
