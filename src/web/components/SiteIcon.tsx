@@ -1,5 +1,6 @@
 // 조사 사이트 아이콘. 서버가 처음 한 번 사이트에서 받아 둔 파비콘을 보이고, 없으면 첫 글자를 보인다
 import { useEffect, useState } from 'react'
+import { GlobeSimple } from '@phosphor-icons/react'
 import { api, type SkillInfo } from '../lib/api.ts'
 
 let skillsOnce: Promise<SkillInfo[]> | null = null
@@ -16,7 +17,10 @@ function useSkillList(): SkillInfo[] {
 
 export function SiteLogo({ skill, label }: { skill: Pick<SkillInfo, 'name' | 'icon'> | null; label: string }) {
   const [broken, setBroken] = useState(false)
-  if (!skill?.icon || broken) return <span className="app-src__logo" aria-hidden>{label.slice(0, 1)}</span>
+  // 정해진 사이트가 없는 스킬(회사 채용 페이지, 공개 정보)은 웹 아이콘
+  if (skill && !skill.icon) return <span className="app-src__logo" aria-hidden><GlobeSimple size={18} /></span>
+  // 아이콘을 받지 못한 사이트는 첫 글자
+  if (!skill || broken) return <span className="app-src__logo" aria-hidden>{label.slice(0, 1)}</span>
   return (
     <span className="app-src__logo app-src__logo--img" aria-hidden>
       <img src={`/api/skills/${skill.name}/icon`} alt="" width={20} height={20} onError={() => setBroken(true)} />
@@ -26,11 +30,12 @@ export function SiteLogo({ skill, label }: { skill: Pick<SkillInfo, 'name' | 'ic
 
 // 공고의 출처 표시(원티드, 사람인 …). 출처 이름이 스킬 이름표와 같으면 아이콘을 붙인다
 export function SourceTag({ site }: { site: string }) {
-  const skill = useSkillList().find((s) => s.label === site && s.icon) ?? null
+  const skill = useSkillList().find((s) => s.label === site) ?? null
   const [broken, setBroken] = useState(false)
   return (
     <span className="ui-tag app-srctag">
-      {skill && !broken ? <img src={`/api/skills/${skill.name}/icon`} alt="" width={14} height={14} onError={() => setBroken(true)} /> : null}
+      {skill && !skill.icon ? <GlobeSimple size={14} aria-hidden /> : null}
+      {skill?.icon && !broken ? <img src={`/api/skills/${skill.name}/icon`} alt="" width={14} height={14} onError={() => setBroken(true)} /> : null}
       {site}
     </span>
   )
