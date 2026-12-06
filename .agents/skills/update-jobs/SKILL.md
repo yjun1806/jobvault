@@ -38,10 +38,10 @@ scripts/research.ts update-jobs              jv todo update-jobs 로 할 일을 
 
 공고마다 출처 주소의 상세를 그 소스 스킬의 상세 스크립트로 다시 읽는다(`node .agents/skills/<소스>/scripts/detail.ts --url <주소>`). `fields`에 적힌 곳(자격 요건, 본문 등)을 새 내용으로 고쳐 준다. 고칠 것이 없으면 빈 입력으로 다시 읽음만 표시한다.
 
-`fields`가 「주요 업무」 하나뿐이면 주요 업무 칸이 생기기 전에 더한 공고다. 그 소스 스킬의 「jv로 더하기」 표대로 상세의 주요업무를 `duties`에 원문 그대로 줄마다 넣는다. 원문에 없으면 빈 입력으로 둔다.
+`fields`가 「주요 업무」나 「전형」뿐이면 그 칸이 생기기 전에 더한 공고다. 그 소스 스킬의 「jv로 더하기」 표대로 상세의 주요업무는 `duties`에 원문 그대로 줄마다, 전형 절차는 `hiring`(`steps`, `notes`)에 넣는다. 원문에 없으면 그 칸을 빼고 준다(빈 것으로 기록된다).
 
 ```bash
-echo '{"duties":["…"],"requirements":["…"],"summary":"…"}' | pnpm -s jv job reread J-0003
+echo '{"duties":["…"],"hiring":{"steps":["서류 전형","코딩 테스트","면접"],"notes":[]},"requirements":["…"],"summary":"…"}' | pnpm -s jv job reread J-0003
 ```
 
 단계 기록: `pnpm -s jv run step <id> --phase reread --skill update-jobs --status done --updated <고친 수>`

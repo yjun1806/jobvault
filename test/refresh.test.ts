@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { fingerprint, changedLabels, deadlineOf, isClosed } from '../src/core/refresh.ts'
 
 describe('fingerprint, changedLabels', () => {
+  it('상세 스크립트가 나중에 내기 시작한 전형 칸은 바뀐 것으로 보지 않고, 그 뒤에 달라지면 전형이 바뀐 것으로 본다', () => {
+    const before = { title: '백엔드', requirements: ['Java'] }
+    const after = { ...before, hiringText: '서류 > 과제 > 면접', hiringHints: [] }
+    expect(changedLabels(fingerprint(before), fingerprint(after))).toEqual([])
+    expect(changedLabels(fingerprint(after), fingerprint({ ...after, hiringText: '서류 > 코딩 테스트 > 면접' }))).toEqual(['전형'])
+  })
+
   const a = { ok: true, url: 'u', title: '프론트엔드', deadline: { date: '2026-12-20', rolling: false }, requirements: ['React 2년'], datePosted: '2026-12-01' }
   it('같은 내용이면 같은 지문이고, 게시일과 주소는 보지 않는다', () => {
     expect(fingerprint(a)).toBe(fingerprint({ ...a, url: 'v', datePosted: '2026-12-05' }))

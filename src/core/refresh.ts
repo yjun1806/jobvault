@@ -21,8 +21,12 @@ const LABELS: [RegExp, string][] = [
   [/^(remoteHints|notes)$/, '근무 방식'],
   [/^(closed)$/, '마감 여부'],
   [/^(mainTasks|주요업무|담당업무|업무내용)$/, '주요 업무'],
+  [/^(hiringText|hiringHints|채용절차|전형절차)$/, '전형'],
   [/^(body|summary|position|모집직무|직무)$/, '본문'],
 ]
+// 상세 스크립트가 처음부터 내지 않고 나중에 더한 칸(2026-12 전형)
+const LATER_FIELDS = new Set(['hiringText', 'hiringHints'])
+
 export function labelOf(key: string): string {
   return LABELS.find(([re]) => re.test(key))?.[1] ?? '기타'
 }
@@ -56,7 +60,10 @@ export function changedLabels(prev: string, next: string): string[] {
   const b = parse(next)
   const keys = new Set([...a.keys(), ...b.keys()])
   const labels = new Set<string>()
-  for (const k of keys) if (a.get(k) !== b.get(k)) labels.add(labelOf(k))
+  for (const k of keys) {
+    if (!a.has(k) && LATER_FIELDS.has(k)) continue // 상세 스크립트가 나중에 내기 시작한 칸. 공고가 바뀐 것이 아니다
+    if (a.get(k) !== b.get(k)) labels.add(labelOf(k))
+  }
   const order = LABELS.map(([, l]) => l).concat('기타')
   return [...labels].sort((x, y) => order.indexOf(x) - order.indexOf(y))
 }

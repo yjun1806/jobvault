@@ -90,6 +90,7 @@ node .agents/skills/source-career-pages/scripts/career-detail.ts --url "<공고 
 | 기술 `stack` | 「개발환경」, 「기술 스택」 줄의 이름 | 자격 요건과 우대에 나온 언어, 프레임워크 이름 |
 | 요약 `summary` | 맨 앞 소개나 「주요 업무」를 한 문장으로 | 「About the role」, 「The Opportunity」를 한 문장으로 |
 | 주요 업무 `duties` | 「주요 업무」, 「담당 업무」 항목을 줄마다 | 「Responsibilities」, 「What you'll do」 항목을 줄마다 |
+| 전형 `hiring` | 「채용 절차」, 「전형 절차」(영문은 「Hiring process」, 「Interview process」) 항목. 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` | 같은 방법 |
 | 자격 요건 `requirements` | 「자격 요건」 항목 | 「Basic Qualifications」, 「Requirements」 항목 |
 | 우대 `preferred` | 「우대 사항」 항목 | 「Preferred Qualifications」, 「Nice to have」 항목 |
 | 마감 `deadline` | 목록 메타나 본문의 「2026. 12. 31, 23:59까지」는 `date: "2026-12-31"`. 날짜가 없으면 `rolling: true` | 날짜가 적혀 있을 때만 `date`. 없으면 `rolling: true` |
@@ -105,7 +106,7 @@ echo '{"title":"커머스 주니어 프론트엔드 개발자","companyId":"kurl
   "source":{"skill":"source-career-pages","site":"채용 페이지","url":"https://kurly.career.greetinghr.com/ko/o/216526","postingId":"216526"},
   "employmentType":"full-time","experience":{"min":4,"max":null,"any":false,"newGradOk":false},
   "location":{"text":"서울특별시 강남구 테헤란로 133","coords":null},"remote":"unknown",
-  "stack":["React","TypeScript","Next.js"],"summary":"상품 탐색부터 구매까지 이어지는 커머스 웹과 앱 화면 개발","duties":["…"],
+  "stack":["React","TypeScript","Next.js"],"summary":"상품 탐색부터 구매까지 이어지는 커머스 웹과 앱 화면 개발","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},
   "requirements":["프론트엔드 개발 경력 4년 이상 또는 그에 준하는 실력을 갖춘 분"],"preferred":[],
   "deadline":{"date":null,"rolling":true}}' | pnpm -s jv job add
 ```

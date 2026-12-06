@@ -6,10 +6,10 @@
 //   성공: {"ok":true,"url":"…","postingId":"401988","title":"…","company":"…","employmentType":"contract","experienceText":"신입-경력 3년",
 //          "experience":{"min":0,"max":3,"any":false,"newGradOk":true},"locationText":"서울 영등포구","address":"서울 영등포구 영등포로 150, …",
 //          "remoteHints":[],"salaryText":null,"stack":["React",…],"mainTasks":"…","requirements":[…],"preferred":[…],
-//          "deadline":{"date":null,"rolling":true},"datePosted":"2026-12-04","closed":false}
+//          "hiringText":"서류 > 과제 > 면접","hiringHints":["…"],"deadline":{"date":null,"rolling":true},"datePosted":"2026-12-04","closed":false}
 //   실패: {"ok":false,"step":"read-detail","message":"…"}  종료 코드 1
 //
-// 페이지에 실린 구조화 데이터(schema.org JobPosting)와 화면 글을 함께 읽는다. 원격 근무 여부는 판단하지 않고, 본문에서 재택이나 원격을 말한 줄만 remoteHints로 넘긴다.
+// 페이지에 실린 구조화 데이터(schema.org JobPosting)와 화면 글을 함께 읽는다. 원격 근무 여부는 판단하지 않고, 본문에서 재택이나 원격을 말한 줄만 remoteHints로 넘긴다. 전형 절차는 그 구역 글(hiringText)과, 본문에서 전형, 과제, 코딩 테스트, 면접을 말한 줄(hiringHints)을 넘긴다.
 // 사이트 화면이 바뀌면 고장 날 수 있다. 고칠 때는 이 파일을 .agents/skills.local/source-wanted/scripts/ 로 복사해 그쪽을 고친다.
 import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
@@ -117,6 +117,7 @@ else {
     const sal = ld.baseSalary?.value || {};
     const salaryText = Number(sal.minValue) > 0 || Number(sal.maxValue) > 0 ? [sal.minValue, sal.maxValue].filter((v) => Number(v) > 0).join("-") + " " + (ld.baseSalary.currency || "") + "/" + (sal.unitText || "") : null;
     const remoteHints = raw.text.split("\\n").map((s) => s.trim()).filter((s) => /재택|원격|리모트|remote|하이브리드|hybrid/i.test(s) && !/하이브리드\\s*앱|hybrid app/i.test(s)).slice(0, 5);
+    const hiringHints = raw.text.split("\\n").map((s) => s.trim()).filter((s) => s.length < 200 && /전형|채용\\s*절차|과제|코딩\\s*테스트|코테|알고리즘|라이브\\s*코딩|인적성|역량\\s*검사|면접|처우\\s*협의|최종\\s*합격/.test(s)).slice(0, 15);
     const expText = parts.find((p) => /신입|경력/.test(p)) || "";
 
     await done({
@@ -137,6 +138,8 @@ else {
       mainTasks: (sec("주요업무") || ld.description || "").slice(0, 2000),
       requirements: toList(sec("자격요건")),
       preferred: toList(sec("우대사항")),
+      hiringText: sec("채용전형") || sec("전형") || side("채용전형") || "",
+      hiringHints,
       deadline,
       datePosted: ld.datePosted || null,
       closed: raw.closed || !raw.ld,

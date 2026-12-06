@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
+import { HiringSteps, HiringTags } from '../components/Hiring.tsx'
 import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut } from '@phosphor-icons/react'
 import { Drawer, DSection, PeekLink, DecisionStrip } from '../components/Drawer.tsx'
 import { api } from '../lib/api.ts'
@@ -95,7 +96,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                     <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
                       <td>
                         <a className="app-link" href={href('jobs', j.id)}>
-                          <span className="ui-table__primary">{j.title} <JobFlags job={j} /></span>
+                          <span className="ui-table__primary">{j.title} <JobFlags job={j} /><HiringTags job={j} /></span>
                           <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
                         </a>
                       </td>
@@ -184,6 +185,7 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
         <div className="app-read">
           {job.summary ? <p className="app-dlead">{job.summary}</p> : null}
           {facts.length > 0 ? <dl className="app-inline-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : null}
+          <DSection title="전형"><HiringSteps hiring={job.hiring} /></DSection>
           <DSection title="하는 일">
             {job.duties === null ? <p className="app-muted">아직 읽지 않았습니다. 다음 「공고 업데이트」 때 채웁니다.</p>
               : job.duties.length === 0 ? <p className="app-muted">공고에 따로 적혀 있지 않습니다.</p>

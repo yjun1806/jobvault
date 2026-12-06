@@ -90,6 +90,7 @@ node .agents/skills/source-groupby/scripts/detail.ts --id 11311
 | `stack` | `stack` | 그대로 |
 | `summary` | `sections.주요업무` | 하는 일을 한 줄로 줄인다. 원문에 없는 말을 더하지 않는다 |
 | `duties` | `sections.주요업무` | 줄마다 하나. 원문 문장 그대로 |
+| `hiring` | `sections.채용절차` | 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` |
 | `requirements` | `sections.자격요건` | 줄마다 하나. 「⊙이런 분이면 잘 맞아요」 같은 머리 줄은 뺀다 |
 | `preferred` | `sections.우대사항` | 같은 방법 |
 | `deadline` | `validThrough` | 날짜가 있으면 `{"date":"YYYY-MM-DD","rolling":false}`. 없으면 `{"date":null,"rolling":false}`(그룹바이는 대개 마감일을 적지 않는다) |
@@ -115,7 +116,7 @@ echo '{"title":"AI 통역 서비스 온사이트 프론트엔드 개발자 (Fiel
   "source":{"skill":"source-groupby","site":"그룹바이","url":"https://groupby.kr/positions/11311","postingId":"11311"},
   "employmentType":"contract","experience":{"min":null,"max":3,"any":false,"newGradOk":false},
   "location":{"text":"서울 영등포구 영등포로 150","coords":null},"remote":"none",
-  "stack":["TypeScript","VueJS","React-Native"],"summary":"AI 통역 행사 현장용 프론트엔드 개발","duties":["…"],
+  "stack":["TypeScript","VueJS","React-Native"],"summary":"AI 통역 행사 현장용 프론트엔드 개발","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},
   "requirements":["…"],"preferred":["…"],"deadline":{"date":null,"rolling":false}}' | pnpm -s jv job add
 ```
 

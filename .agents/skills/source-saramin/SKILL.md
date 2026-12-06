@@ -87,6 +87,7 @@ node .agents/skills/source-saramin/scripts/detail.ts --id 55759455
 | `stack` | `body`의 필수 기술과 사용 기술. 목록의 `sectors`에서 기술 이름만 보탠다 |
 | `summary` | `body`의 담당 업무를 한 줄로 줄인다 |
 | `duties` | `body`의 담당 업무를 항목별로 원문 그대로 옮긴다 |
+| `hiring` | `body`의 전형 절차, 접수 방법 부분. 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` |
 | `requirements`, `preferred` | `body`의 자격요건, 우대사항을 항목별로 옮긴다 |
 | `deadline` | `fields.마감일`의 날짜. 「상시채용」, 「채용시」면 `{"date":null,"rolling":true}` |
 
@@ -120,7 +121,7 @@ echo '{"title":"[남양주]차봇인슈어런스[FrontEnd]사내시스템 개발
   "source":{"skill":"source-saramin","site":"사람인","url":"https://www.saramin.co.kr/zf_user/jobs/relay/view?rec_idx=55759455","postingId":"55759455"},
   "employmentType":"full-time","experience":{"min":3,"max":null,"any":false,"newGradOk":false},
   "location":{"text":"경기 남양주시 순화궁로 249","coords":null},"remote":"unknown","salaryText":null,
-  "stack":["JavaScript","Java"],"summary":"사내 시스템 프론트엔드 개발과 유지보수","duties":["…"],"requirements":[],"preferred":[],
+  "stack":["JavaScript","Java"],"summary":"사내 시스템 프론트엔드 개발과 유지보수","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},"requirements":[],"preferred":[],
   "deadline":{"date":"2027-02-01","rolling":false}}' | pnpm -s jv job add
 ```
 

@@ -89,6 +89,7 @@ EOF
 | 직무명, 회사 | 맨 위 회사 이름 아래 큰 제목 |
 | 요약 `summary` | 「이 포지션 한눈에 보기 by AI」는 리멤버가 만든 요약이라 쓰지 않는다. 「공고소개」나 「주요업무」를 읽고 한 문장으로 쓴다 |
 | 주요 업무 `duties` | 「주요업무」 항목을 줄마다, 원문 그대로 |
+| `hiring` | 「채용 절차」, 「전형 절차」 항목. 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` |
 | 자격 요건, 우대 | 「자격요건」, 「우대사항」 항목 |
 | 기술 `stack` | 「이 포지션에 필요한 전문분야/기술」 목록 |
 | 연봉 `salaryText` | 오른쪽 요약 칸의 「연봉」(대개 「협의」). 값이 있으면 그대로 옮긴다 |
@@ -116,7 +117,7 @@ echo '{"title":"Software Engineer(Full-stack)","companyId":"crowdworks","company
   "employmentType":"full-time","experience":{"min":5,"max":7,"any":false,"newGradOk":false},
   "location":{"text":"서울특별시 강남구","coords":null},"remote":"unknown","salaryText":"협의",
   "stack":["React","TypeScript","Spring Boot","Python","PostgreSQL"],
-  "summary":"기업용 AI 솔루션의 웹 화면과 백엔드 API 개발","duties":["…"],
+  "summary":"기업용 AI 솔루션의 웹 화면과 백엔드 API 개발","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},
   "deadline":{"date":null,"rolling":true}}' | pnpm -s jv job add
 ```
 

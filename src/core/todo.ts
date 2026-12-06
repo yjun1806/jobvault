@@ -90,9 +90,9 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   const reread = task === 'update-jobs'
     ? jobs.filter((j) => j.change && j.change.rereadAt === null && j.change.fields.some((f) => f !== '마감일' && f !== '마감 여부'))
       .map((j) => ({ id: j.id, title: j.title, fields: j.change!.fields }))
-      // 주요 업무 칸이 생기기 전에 더한 공고: 제외하지 않았고 열린 것만 다시 읽어 채운다
-      .concat(jobs.filter((j) => j.duties === null && j.triage !== 'skipped' && j.sources.some((x) => x.open) && !(j.change && j.change.rereadAt === null))
-        .map((j) => ({ id: j.id, title: j.title, fields: ['주요 업무'] })))
+      // 주요 업무나 전형 칸이 생기기 전에 더한 공고: 제외하지 않았고 열린 것만 다시 읽어 채운다
+      .concat(jobs.filter((j) => (j.duties === null || j.hiring === null) && j.triage !== 'skipped' && j.sources.some((x) => x.open) && !(j.change && j.change.rereadAt === null))
+        .map((j) => ({ id: j.id, title: j.title, fields: [...(j.duties === null ? ['주요 업무'] : []), ...(j.hiring === null ? ['전형'] : [])] })))
       .slice(0, LIMITS.reread)
     : []
 

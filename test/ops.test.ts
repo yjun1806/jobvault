@@ -166,20 +166,23 @@ describe('run', () => {
   })
 })
 
-describe('주요 업무(duties)', () => {
-  it('새로 더한 공고는 주요 업무를 목록으로 갖고, 칸이 생기기 전 공고(null)는 공고 업데이트가 다시 읽어 채운다', async () => {
+describe('주요 업무(duties)와 전형(hiring)', () => {
+  it('새로 더한 공고는 주요 업무와 전형을 갖고, 칸이 생기기 전 공고(null)는 공고 업데이트가 다시 읽어 채운다', async () => {
     const { computeTodo } = await import('../src/core/todo.ts')
-    ops.addJob(root, { ...wanted(1), duties: ['디자인 시스템 개발'] }, by)
+    ops.addJob(root, { ...wanted(1), duties: ['디자인 시스템 개발'], hiring: { steps: ['서류 전형', '과제 전형', '면접'], notes: [] } }, by)
     ops.addJob(root, wanted(2, '백엔드 개발자'), by)
     const path = join(root, 'jobs', 'J-0002.json')
     const old = JSON.parse(readFileSync(path, 'utf8'))
     delete old.duties
+    delete old.hiring
     writeFileSync(path, JSON.stringify(old))
     expect(JSON.parse(readFileSync(join(root, 'jobs', 'J-0001.json'), 'utf8')).duties).toEqual(['디자인 시스템 개발'])
     const todo = computeTodo(root, process.cwd(), 'update-jobs')
-    expect(todo.reread).toEqual([{ id: 'J-0002', title: '백엔드 개발자', fields: ['주요 업무'] }])
+    expect(todo.reread).toEqual([{ id: 'J-0002', title: '백엔드 개발자', fields: ['주요 업무', '전형'] }])
     ops.rereadJob(root, 'J-0002', {}, by)
     expect(JSON.parse(readFileSync(path, 'utf8')).duties).toEqual([])
+    expect(JSON.parse(readFileSync(path, 'utf8')).hiring).toEqual({ steps: [], notes: [] })
+    expect(JSON.parse(readFileSync(join(root, 'jobs', 'J-0001.json'), 'utf8')).hiring.steps).toEqual(['서류 전형', '과제 전형', '면접'])
     expect(computeTodo(root, process.cwd(), 'update-jobs').reread).toEqual([])
   })
 })

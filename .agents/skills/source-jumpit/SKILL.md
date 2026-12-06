@@ -97,6 +97,7 @@ node .agents/skills/source-jumpit/scripts/detail.ts --url https://jumpit.saramin
 | `stack` | 「기술스택」 |
 | `mainTasks` | 「주요업무」 원문 |
 | `duties` | `mainTasks`를 줄마다 나눈 것. 원문 문장 그대로 |
+| `hiring` | `hiringText`(채용절차 항목)와 `hiringHints`(본문에서 전형을 말한 줄). 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` |
 | `requirements`, `preferred` | 「자격요건」, 「우대사항」을 줄마다 나눈 것 |
 | `deadline` | 「마감일」. 날짜가 없고 「상시」면 `rolling: true` |
 | `employmentHints` | 본문에서 정규직, 계약직, 인턴을 말한 줄 |
@@ -124,7 +125,7 @@ echo '{"title":"뎁스팀_소프트웨어 엔지니어","companyId":"goorm","com
   "source":{"skill":"source-jumpit","site":"점핏","url":"https://jumpit.saramin.co.kr/position/55522593","postingId":"55522593"},
   "employmentType":"unknown","experience":{"min":3,"max":10,"any":false,"newGradOk":false},
   "location":{"text":"경기 성남시","coords":null},"remote":"unknown","salaryText":null,
-  "stack":["Node.js","React"],"summary":"웹 IDE 코어 기능과 온라인 채점 서버, 부정행위 탐지 도구 개발","duties":["…"],
+  "stack":["Node.js","React"],"summary":"웹 IDE 코어 기능과 온라인 채점 서버, 부정행위 탐지 도구 개발","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},
   "requirements":["NodeJS, NestJS 백엔드와 React, Next.js 프론트엔드 풀스택 개발 역량"],"preferred":["TypeScript 개발 경험"],
   "deadline":{"date":"2026-12-08","rolling":false},"runId":"RUN-20261205-120000"}' | pnpm -s jv job add
 ```

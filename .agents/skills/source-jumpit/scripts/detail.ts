@@ -97,6 +97,7 @@ else {
     const remoteHints = lines.filter((s) => /재택|원격|리모트|remote|하이브리드|hybrid/i.test(s) && !/하이브리드\\s*앱|hybrid app/i.test(s)).slice(0, 5);
     const employmentHints = lines.filter((s) => /정규직|계약직|인턴|파견|프리랜서|아르바이트/.test(s)).slice(0, 5);
     const salaryHints = lines.filter((s) => /연봉|만원/.test(s) && /\\d/.test(s) && !/취업축하금|연봉상승률/.test(s)).slice(0, 3);
+    const hiringHints = raw.text.split("\\n").map((s) => s.trim()).filter((s) => s.length < 200 && /전형|채용\\s*절차|과제|코딩\\s*테스트|코테|알고리즘|라이브\\s*코딩|인적성|역량\\s*검사|면접|처우\\s*협의|최종\\s*합격/.test(s)).slice(0, 15);
     const expText = f("경력");
 
     await done({
@@ -118,6 +119,8 @@ else {
       mainTasks: f("주요업무").slice(0, 2000),
       requirements: toList(f("자격요건")),
       preferred: toList(f("우대사항")),
+      hiringText: f("채용절차") || f("전형절차") || "",
+      hiringHints,
       deadline,
       closed: raw.closed,
     });

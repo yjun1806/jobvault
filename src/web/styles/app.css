@@ -309,6 +309,16 @@
   .app-dlist li::marker { color: var(--text-3); }
   .app-dnote { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--text-2); }
   .app-dcompany { display: flex; flex-direction: column; gap: var(--space-12); padding-top: var(--space-24); border-top: 1px solid var(--border); }
+  .app-flag--hiring { color: var(--text-2); background: var(--surface-sunken); }
+  .app-hiring { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); counter-reset: step; font: 400 14px/20px var(--font-sans); }
+  .app-hiring li { counter-increment: step; display: inline-flex; align-items: center; gap: var(--space-6); padding: 4px var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text); }
+  .app-hiring li::before { content: counter(step); font: 500 12px/16px var(--font-sans); color: var(--text-3); }
+  .app-hiring li + li { margin-left: var(--space-16); position: relative; }
+  .app-hiring li + li::after { content: ""; position: absolute; left: calc(-1 * var(--space-16) - 1px); top: 50%; width: var(--space-12); border-top: 1px solid var(--border-strong, var(--border)); }
+  .app-hiring li[data-mark] { border-color: var(--accent); color: var(--accent-text, var(--accent)); font-weight: 500; }
+  .app-hiring__sum { margin: var(--space-8) 0 0; font: 400 14px/20px var(--font-sans); color: var(--text-2); }
+  .app-hiring__sum:empty { display: none; }
+  .app-hiring + .app-hiring__sum + .app-dlist, .app-hiring__sum + .app-dlist { margin-top: var(--space-8); }
   .app-perks { margin: 0; display: flex; flex-direction: column; gap: var(--space-8); }
   .app-perks div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--space-8); align-items: baseline; }
   .app-perks dt { color: var(--text-3); font: 400 14px/20px var(--font-sans); }

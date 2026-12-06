@@ -46,6 +46,9 @@ export const job = z.strictObject({
   summary: z.string(),
   // 주요 업무(하는 일)를 원문 그대로 줄마다. null은 아직 읽지 않은 것(이 칸이 생기기 전에 더한 공고). 공고 업데이트가 다시 읽어 채운다
   duties: z.array(nonEmpty).nullable().default(null),
+  // 전형: 단계를 원문 차례대로 짧게(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」)와,
+  // 전형에 대해 적힌 다른 줄(과제 기간, 면접 방식 등) 원문. null은 아직 읽지 않은 것(이 칸이 생기기 전에 더한 공고)
+  hiring: z.strictObject({ steps: z.array(nonEmpty), notes: z.array(nonEmpty) }).nullable().default(null),
   requirements: z.array(nonEmpty),
   preferred: z.array(nonEmpty),
   deadline: z.strictObject({

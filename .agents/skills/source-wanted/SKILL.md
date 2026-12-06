@@ -103,6 +103,7 @@ node .agents/skills/source-wanted/scripts/detail.ts --url https://www.wanted.co.
 | `stack` | 「기술 스택 • 툴」 |
 | `mainTasks` | 「주요업무」 원문 |
 | `duties` | `mainTasks`를 줄마다 나눈 것. 원문 문장 그대로 |
+| `hiring` | `hiringText`(채용 전형 구역)와 `hiringHints`(본문에서 전형을 말한 줄). 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` |
 | `requirements`, `preferred` | 「자격요건」, 「우대사항」을 줄마다 나눈 것 |
 | `deadline` | 「마감일」. 「상시채용」이면 `rolling: true` |
 | `closed` | 마감된 공고면 `true` |
@@ -123,7 +124,7 @@ echo '{"title":"온사이트 프론트엔드 개발자","companyId":"scon-ai","c
   "source":{"skill":"source-wanted","site":"원티드","url":"https://www.wanted.co.kr/wd/401988","postingId":"401988"},
   "employmentType":"contract","experience":{"min":0,"max":3,"any":false,"newGradOk":true},
   "location":{"text":"서울 영등포구","coords":null},"remote":"unknown","salaryText":null,
-  "stack":["React","TypeScript","Vue.js"],"summary":"동시통역 AI 서비스의 Vue 3 화면 개발과 행사 현장 기술 지원","duties":["…"],
+  "stack":["React","TypeScript","Vue.js"],"summary":"동시통역 AI 서비스의 Vue 3 화면 개발과 행사 현장 기술 지원","duties":["…"],"hiring":{"steps":["서류 전형","과제 전형","기술 면접"],"notes":[]},
   "requirements":["Vue.js 또는 React 실무 경험"],"preferred":["React Native 앱 운영 경험"],
   "deadline":{"date":null,"rolling":true},"runId":"RUN-20261205-120000"}' | pnpm -s jv job add
 ```

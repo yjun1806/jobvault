@@ -108,6 +108,7 @@ export const jobInput = z.strictObject({
   stack: z.array(s.nonEmpty).default([]),
   summary: z.string().default(''),
   duties: z.array(s.nonEmpty).default([]),
+  hiring: s.job.shape.hiring,
   requirements: z.array(s.nonEmpty).default([]),
   preferred: z.array(s.nonEmpty).default([]),
   deadline: s.job.shape.deadline.default({ date: null, rolling: false }),
@@ -174,6 +175,7 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
         // 비어 있던 칸만 새 출처의 내용으로 채운다
         summary: sameTitle.summary || inp.summary,
         duties: sameTitle.duties && sameTitle.duties.length > 0 ? sameTitle.duties : inp.duties,
+        hiring: sameTitle.hiring && sameTitle.hiring.steps.length + sameTitle.hiring.notes.length > 0 ? sameTitle.hiring : inp.hiring ?? sameTitle.hiring,
         salaryText: sameTitle.salaryText ?? inp.salaryText,
         stack: sameTitle.stack.length > 0 ? sameTitle.stack : inp.stack,
         requirements: sameTitle.requirements.length > 0 ? sameTitle.requirements : inp.requirements,
@@ -641,7 +643,7 @@ export function setCompanyResearch(root: string, id: string, skill: string, entr
 }
 
 // 최신화에서 내용이 바뀐 공고를 에이전트가 다시 읽고 칸을 고쳤을 때. 고칠 칸만 주고, 다시 읽은 때를 남긴다
-const REREAD_FIELDS = ['title', 'summary', 'duties', 'requirements', 'preferred', 'stack', 'experience', 'employmentType', 'location', 'remote', 'salaryText'] as const
+const REREAD_FIELDS = ['title', 'summary', 'duties', 'hiring', 'requirements', 'preferred', 'stack', 'experience', 'employmentType', 'location', 'remote', 'salaryText'] as const
 export function rereadJob(root: string, id: string, patch: unknown, by: string): void {
   const p = validate(patchSchema, patch ?? {}, '공고 다시 읽기')
   const bad = Object.keys(p).filter((k) => !(REREAD_FIELDS as readonly string[]).includes(k))
@@ -651,9 +653,10 @@ export function rereadJob(root: string, id: string, patch: unknown, by: string):
     if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
     const job = validate(s.job, readJson(path), `jobs/${id}.json`)
     const change = job.change ? { ...job.change, rereadAt: nowIso() } : null
-    // 다시 읽었으면 주요 업무도 읽은 것으로 본다(원문에 없으면 빈 목록)
+    // 다시 읽었으면 주요 업무와 전형도 읽은 것으로 본다(원문에 없으면 빈 목록)
     const duties = (p as { duties?: string[] }).duties ?? job.duties ?? []
-    writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, duties, change }, by), '공고'))
+    const hiring = (p as { hiring?: s.Job['hiring'] }).hiring ?? job.hiring ?? { steps: [], notes: [] }
+    writeJsonAtomic(path, validate(s.job, touch({ ...job, ...p, duties, hiring, change }, by), '공고'))
   })
 }
 
