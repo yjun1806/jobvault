@@ -15,6 +15,7 @@ import { dataRoot } from '../src/core/store.ts'
 import { applyCheck, stepRun, recordCheckFailure } from '../src/core/ops.ts'
 import { refreshTargets } from '../src/core/refreshTargets.ts'
 import { fingerprint, deadlineOf, isClosed } from '../src/core/refresh.ts'
+import { recordFailure } from '../src/core/heal.ts'
 
 const ROOT = process.cwd()
 const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, delay: { type: 'string', default: '3' } } })
@@ -41,6 +42,7 @@ function script(skill: string): string | null {
   return null
 }
 
+const attempted = new Map<string, number>()
 const ids = values.ids ? values.ids.split(',').map((x) => x.trim()).filter(Boolean) : null
 const { targets } = refreshTargets(root, ids)
 const jobs = [...new Set(targets.map((t) => t.job.id))]
@@ -53,12 +55,13 @@ if (targets.length === 0) {
 say(`공고 ${jobs.length}건, 출처 ${targets.length}곳을 다시 읽습니다`)
 const changed: { id: string; fields: string[] }[] = []
 const closed: string[] = []
-const failed: { id: string; url: string; message: string }[] = []
+const failed: { id: string; url: string; message: string; skill?: string }[] = []
 let first = 0
 for (const [i, { job, src }] of targets.entries()) {
   progress(`${targets.length}곳 중 ${i + 1}번째: ${job.title}`)
   say(`[${i + 1}/${targets.length}] ${job.title} (${src.site})`)
   const file = script(src.skill)
+  attempted.set(src.skill, (attempted.get(src.skill) ?? 0) + 1)
   if (!file) {
     failed.push({ id: job.id, url: src.url, message: `${src.skill}에 상세 스크립트가 없습니다` })
     continue
@@ -69,7 +72,7 @@ for (const [i, { job, src }] of targets.entries()) {
   try { detail = JSON.parse(last) as Record<string, unknown> } catch { /* 아래에서 실패로 */ }
   if (!detail || detail.ok === false) {
     // 한 번 못 읽은 것은 마감으로 보지 않는다(사이트가 늦거나 화면이 바뀐 것일 수 있다). 두 번 연달아면 내려간 공고로 본다
-    failed.push({ id: job.id, url: src.url, message: String(detail?.message ?? (r.stderr || '결과를 읽지 못했습니다')).slice(0, 300) })
+    failed.push({ id: job.id, url: src.url, skill: src.skill, message: String(detail?.message ?? (r.stderr || '결과를 읽지 못했습니다')).slice(0, 300) })
     if (recordCheckFailure(root, job.id, src.url, 'system').closedNow) closed.push(job.id)
   } else {
     const res = applyCheck(root, job.id, { url: src.url, fingerprint: fingerprint(detail), open: !isClosed(detail), deadline: deadlineOf(detail) }, 'system')
@@ -80,6 +83,11 @@ for (const [i, { job, src }] of targets.entries()) {
   if (i < targets.length - 1) await new Promise((r2) => setTimeout(r2, delayMs))
 }
 
+// 오토힐링에 넘길 고장 신호: 한 사이트에서 다시 읽기가 여럿(30% 이상) 실패. 공고 하나가 내려간 것은 고장이 아니다
+for (const [skill, n] of attempted) {
+  const fs = failed.filter((f) => f.skill === skill)
+  if (fs.length >= 2 && fs.length / n >= 0.3) recordFailure(ROOT, { skill, script: 'detail.ts', kind: 'failed', step: 'refresh', message: `${n}건 중 ${fs.length}건 실패: ${fs[0]!.message}`, input: fs[0]!.url, runId, scriptPath: script(skill) ?? '' })
+}
 const summary = `${targets.length - failed.length}곳 다시 읽음, 바뀐 공고 ${changed.length}건, 마감 ${closed.length}건${failed.length ? `, 못 읽음 ${failed.length}곳` : ''}`
 progress(summary, failed.length === targets.length ? 'failed' : 'done')
 say(summary)

@@ -26,6 +26,7 @@ import { currentPrefsKey } from '../src/core/prefsKey.ts'
 import { filterSeen } from '../src/core/seen.ts'
 import { stepRun } from '../src/core/ops.ts'
 import { listSkills } from '../src/core/skills.ts'
+import { recordFailure } from '../src/core/heal.ts'
 
 const ROOT = process.cwd()
 const sep = process.argv.indexOf('--')
@@ -110,6 +111,8 @@ const lj = listOut.json as { ok?: boolean; step?: string; message?: string; item
 if (!lj || (!Array.isArray(lj) && lj.ok === false)) {
   const m = !lj ? `목록 결과를 읽지 못했습니다: ${listOut.raw.slice(0, 300)}` : `${(lj as { step?: string }).step ?? 'list'}: ${(lj as { message?: string }).message ?? ''}`
   progress(`목록을 읽지 못함: ${m.slice(0, 120)}`)
+  // 검색 인자 문제(query)나 로그인 필요는 스크립트 고장이 아니다
+  if (!/로그인|login/i.test(m)) recordFailure(ROOT, { skill: skillName, script: 'list.ts', kind: 'failed', step: 'list', message: m, input: JSON.stringify(searchArgs), runId, scriptPath: script('list.ts') })
   fail('list', m)
 }
 const items = (Array.isArray(lj) ? lj : (lj as { items?: unknown }).items) as { url?: string; title?: string; postingId?: string; id?: string }[] | undefined
@@ -140,6 +143,19 @@ for (const [i, it] of fresh.entries()) {
     files.push(writeInbox(root, `${skillName}-${idPart}.json`, { skill: skillName, site: skill.label, collectedAt: nowIso(), listItem: it, detail: dj }))
   }
   if (i < fresh.length - 1) await new Promise((r) => setTimeout(r, delayMs)) // 사람이 보는 속도로
+}
+
+// 오토힐링에 넘길 고장 신호: 상세가 여럿 실패했거나(30% 이상), 성공했는데 핵심 칸(본문, 주요 업무, 자격)이 비어 있는 것이 절반 이상
+if (failed.length >= 2 && failed.length / Math.max(fresh.length, 1) >= 0.3) {
+  recordFailure(ROOT, { skill: skillName, script: 'detail.ts', kind: 'failed', step: failed[0]!.step, message: `${fresh.length}건 중 ${failed.length}건 실패: ${failed[0]!.message}`, input: failed[0]!.url, runId, scriptPath: script('detail.ts') })
+}
+if (usable.length === 0) recordFailure(ROOT, { skill: skillName, script: 'list.ts', kind: 'degraded', step: 'list', message: '목록이 성공했지만 공고가 0건입니다(조건이 좁거나 화면이 바뀜)', input: JSON.stringify(searchArgs), runId, scriptPath: script('list.ts') })
+{
+  const thin = files.map((f) => JSON.parse(readFileSync(abs(root, f), 'utf8')) as { detail: Record<string, unknown>; listItem: { url: string } })
+    .filter(({ detail: d }) => !d.title || !['mainTasks', 'requirements', 'body', 'sections', 'description'].some((k) => { const v = d[k]; return Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : typeof v === 'string' && v.trim().length > 20 }))
+  if (files.length >= 3 && thin.length / files.length >= 0.5) {
+    recordFailure(ROOT, { skill: skillName, script: 'detail.ts', kind: 'degraded', step: 'read-detail', message: `${files.length}건 중 ${thin.length}건이 제목이나 본문 칸이 비었습니다`, input: thin[0]!.listItem.url, runId, scriptPath: script('detail.ts') })
+  }
 }
 
 const summary = `목록 ${usable.length}건, 이미 본 것 ${known.length}건, 새로 읽은 것 ${files.length}건${failed.length ? `, 못 읽은 것 ${failed.length}건` : ''}`

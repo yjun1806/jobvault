@@ -159,7 +159,7 @@ function buildPrompt(runId: string, task: Task, skills: string[], target: string
 // 에이전트가 쓸 수 있는 도구를 좁힌다(데이터는 jv로만, 파일 쓰기는 고친 스킬 자리만)
 const CLAUDE_ALLOWED = [
   'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch',
-  'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)', 'Bash(node scripts/commute.ts:*)',
+  'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)', 'Bash(node scripts/commute.ts:*)', 'Bash(node scripts/heal.ts:*)',
   'Bash(pnpm -s jv:*)', 'Bash(pnpm jv:*)', 'Bash(pnpm -s check:*)', 'Bash(pnpm check:*)',
   'Bash(node .agents/skills/*)', 'Bash(node .agents/skills.local/*)', 'Bash(ego-browser:*)', 'Bash(echo:*)', 'Bash(cat:*)', 'Bash(mkdir -p .agents/skills.local:*)', 'Bash(cp .agents/skills/:*)',
   'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',
@@ -465,7 +465,7 @@ export function startResearch(opts: { root: string; repoRoot: string; agent: Age
       }
       const left = todo()
       if (left.agentNeeded) {
-        note(`에이전트가 할 일: 공고 고르기 ${left.judge.length}건, 다시 읽기 ${left.reread.length}건, 회사 조사 ${left.companies.length}건`)
+        note(`에이전트가 할 일: 공고 고르기 ${left.judge.length}건, 다시 읽기 ${left.reread.length}건, 회사 조사 ${left.companies.length}건${left.heal.length ? `, 고장 고치기 ${left.heal.map((h) => `${h.skill}/${h.script}`).join(', ')}` : ''}`)
         await agentStage(workPrompt(id, opts.task, opts.root, skip))
       } else {
         note('에이전트가 할 일이 없어 에이전트를 띄우지 않았습니다')

@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util'
 import { dataRoot, abs } from '../src/core/store.ts'
 import { stepRun, upsertCompany, patchSingle, loadJobs, setJob } from '../src/core/ops.ts'
 import { computeTodo } from '../src/core/todo.ts'
+import { recordFailure } from '../src/core/heal.ts'
 
 const ROOT = process.cwd()
 const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, reshape: { type: 'boolean' }, detail: { type: 'boolean' } } })
@@ -142,6 +143,10 @@ for (const t of retry) {
   failed.splice(failed.findIndex((f) => f.id === t.id), 1)
   done--
   await one(t)
+}
+if (failed.length >= 2 && failed.length / targets.length >= 0.3) {
+  const t = targets.find((x) => x.id === failed[0]!.id)
+  recordFailure(ROOT, { skill: 'commute', script: 'naver-route.ts', kind: 'failed', step: 'route', message: `${targets.length}곳 중 ${failed.length}곳 실패: ${failed[0]!.message}`, input: t ? JSON.stringify({ from, to: t.address, mode }) : null, runId, scriptPath: script() })
 }
 const summary = `${measured.length}곳 잼${failed.length ? `, 못 잰 곳 ${failed.length}곳` : ''}`
 progress(summary, measured.length === 0 && failed.length > 0 ? 'failed' : 'done')

@@ -11,6 +11,7 @@ import { listInbox, type InboxItem } from './inbox.ts'
 import { currentPrefsKey } from './prefsKey.ts'
 import { listSkills } from './skills.ts'
 import { refreshTargets } from './refreshTargets.ts'
+import { healTargets } from './heal.ts'
 
 export type Task = 'find-jobs' | 'update-jobs'
 
@@ -26,6 +27,7 @@ export type Todo = {
   manualSources: string[] // 수집 스크립트가 없어 에이전트가 직접 읽는 공고 소스(대화에서 사이트를 돌 때)
   judge: InboxItem[]
   reread: { id: string; title: string; fields: string[] }[]
+  heal: { skill: string; script: string; count: number; kinds: string[]; input: string | null; message: string }[] // 이번 실행에서 난 스크립트 고장 신호(auto-heal 스킬)
   companies: CompanyTodo[]
   companiesLeft: Record<string, number> // 소스마다 이번 상한 뒤에 남은 회사 수
   commute: { id: string; name: string; address: string }[]
@@ -134,8 +136,9 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
     : []
 
   // 출퇴근은 에이전트가 아니라 기계 단계(scripts/commute.ts)가 잰다
-  const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length > 0
+  const heal = opts.runId ? healTargets(repoRoot, { runId: opts.runId }).map((t) => ({ skill: t.skill, script: t.script, count: t.count, kinds: t.kinds, input: t.sample.input, message: t.sample.message })) : []
+  const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length + heal.length > 0
   const rt = task === 'update-jobs' ? refreshTargets(root, opts.ids ?? null, now) : null
   const refresh = rt ? { sources: rt.targets.length, jobs: new Set(rt.targets.map((t) => t.job.id)).size, left: rt.left } : null
-  return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, agentNeeded, refresh }
+  return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, heal, agentNeeded, refresh }
 }

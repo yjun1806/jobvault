@@ -34,6 +34,10 @@ scripts/research.ts update-jobs              jv todo update-jobs 로 할 일을 
 
 `pnpm -s jv todo update-jobs --run <id>`의 결과대로 한다. 모두 비어 있으면 할 일이 없다.
 
+### 0. 고장 고치기(`heal`)
+
+`heal`이 있으면 먼저 `auto-heal` 스킬로 원인을 보고 고친 판을 만든다. 고쳤으면 실패한 소스만 다시 돌린 뒤(`auto-heal`의 「이어서 하기」) 다음 단계로 간다. 로그인이나 차단처럼 고칠 수 없는 것이면 그 소스를 `failed`로 남기고 넘어간다. 한 고장에 10분 넘게 붙잡지 않는다.
+
 ### 1. 바뀐 공고 다시 읽기(`reread`)
 
 공고마다 출처 주소의 상세를 그 소스 스킬의 상세 스크립트로 다시 읽는다(`node .agents/skills/<소스>/scripts/detail.ts --url <주소>`). `fields`에 적힌 곳(자격 요건, 본문 등)을 새 내용으로 고쳐 준다. 고칠 것이 없으면 빈 입력으로 다시 읽음만 표시한다.

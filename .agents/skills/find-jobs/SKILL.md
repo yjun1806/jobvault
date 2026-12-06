@@ -47,6 +47,10 @@ jobvault:
 
 `pnpm -s jv todo find-jobs --run <id>`의 결과대로 한다.
 
+### 0. 고장 고치기(`heal`)
+
+`heal`이 있으면 먼저 `auto-heal` 스킬로 원인을 보고 고친 판을 만든다. 고쳤으면 실패한 소스만 다시 돌린 뒤(`auto-heal`의 「이어서 하기」) 다음 단계로 간다. 로그인이나 차단처럼 고칠 수 없는 것이면 그 소스를 `failed`로 남기고 넘어간다. 한 고장에 10분 넘게 붙잡지 않는다.
+
 ### 1. 공고 고르기(`judge`)
 
 대기열(`data/inbox/*.json`)의 공고마다 파일을 읽는다(`detail`이 상세, `listItem`이 목록 카드).
