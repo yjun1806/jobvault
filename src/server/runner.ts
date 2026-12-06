@@ -78,10 +78,11 @@ function codexPlan(): string | null {
   }
 }
 
+const INSTALL_CMD: Record<AgentId, string> = { 'claude-code': 'npm install -g @anthropic-ai/claude-code', codex: 'npm install -g @openai/codex' }
 const LOGIN_CMD: Record<AgentId, string> = { 'claude-code': 'claude 를 실행한 뒤 /login 에서 Claude 구독 계정', codex: 'codex login 으로 ChatGPT 계정' }
 
 function noteFor(id: AgentId, installed: boolean, auth: AgentAuth): string {
-  if (!installed) return '이 컴퓨터에서 찾지 못했습니다'
+  if (!installed) return `이 컴퓨터에 없습니다. 터미널에서 ${INSTALL_CMD[id]} 로 설치하고, ${LOGIN_CMD[id]}으로 로그인해 주세요`
   if (auth === 'subscription') return '구독 계정으로 로그인돼 있습니다'
   if (auth === 'free-plan') return '무료 계정으로 로그인돼 있습니다. Codex는 ChatGPT 유료 요금제가 있어야 씁니다'
   if (auth === 'api-key') return `API 키로 로그인돼 있습니다. jobvault는 구독 계정만 씁니다. 터미널에서 ${LOGIN_CMD[id]}으로 로그인해 주세요`

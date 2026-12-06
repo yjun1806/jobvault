@@ -7,10 +7,24 @@ import { useSave, SaveStatus, TextInput, NumberInput, NumberField, ListInput, Se
 type MeBody = Omit<Me, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'updatedBy'>
 type PrefBody = Omit<Preferences, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'updatedBy'>
 
-export const emptyMe: MeBody = { name: '', stage: 'experienced', years: 0, headline: '', skills: [] }
+export const emptyMe: MeBody = { name: '', stage: 'new', years: 0, headline: '', skills: [] }
 export const emptyPrefs: PrefBody = {
   roles: [], experienceRange: { min: 0, max: 5, includeAny: true }, skills: [], locations: [], remote: 'any',
   employmentTypes: ['full-time'], salaryMin: null, avoid: [], commute: { from: '', fromCoords: null, maxMinutes: 70, mode: 'transit' },
+}
+
+// 찾는 조건을 처음 적을 때, 앞 단계(나에 대해)에 적은 것으로 기본값을 채운다
+export function prefsFromMe(me: Me | null | undefined): PrefBody {
+  if (!me) return emptyPrefs
+  const range = me.stage === 'new'
+    ? { min: 0, max: 1, includeAny: true }
+    : { min: Math.max(0, me.years - 2), max: me.years + 3, includeAny: true }
+  return {
+    ...emptyPrefs,
+    skills: me.skills,
+    experienceRange: range,
+    employmentTypes: me.stage === 'new' ? ['full-time', 'intern'] : ['full-time'],
+  }
 }
 
 const strip = <T extends object>(v: T) => {
@@ -39,8 +53,8 @@ export function MeForm({ me, onSaved, onBack, backLabel = '이전', submitLabel 
   )
 }
 
-export function PreferencesForm({ prefs, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { prefs?: Preferences; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
-  const [v, setV] = useState<PrefBody>(prefs ? (strip(prefs) as PrefBody) : emptyPrefs)
+export function PreferencesForm({ prefs, me, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { prefs?: Preferences; me?: Me | null; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
+  const [v, setV] = useState<PrefBody>(prefs ? (strip(prefs) as PrefBody) : prefsFromMe(me))
   const save = useSave()
   const types: [PrefBody['employmentTypes'][number], string][] = [['full-time', '정규직'], ['contract', '계약직'], ['intern', '인턴'], ['part-time', '파트타임'], ['freelance', '프리랜서']]
   return (

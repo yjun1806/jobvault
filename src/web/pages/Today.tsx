@@ -4,6 +4,7 @@ import { SourceTag } from '../components/SiteIcon.tsx'
 import type { VaultState, Change } from '../lib/types.ts'
 import { Badge, Fit, Section, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
+import { useRunAgent } from '../components/Run.tsx'
 import { placeLine } from '../lib/access.ts'
 import { daysUntil, longToday, monthDay, relative, relativeIso, todayIso } from '../lib/format.ts'
 import { actorLabel, collectionLabel, josa, stageLabel, stageTone } from '../lib/labels.ts'
@@ -11,6 +12,8 @@ import { actorLabel, collectionLabel, josa, stageLabel, stageTone } from '../lib
 type Todo = { date: string; title: string; meta: string; tone: 'warning' | 'info' | 'neutral'; badge: string; link: string }
 
 export function Today({ state, changes }: { state: VaultState; changes: Change[] }) {
+  const run = useRunAgent()
+  const sourcesOn = Object.values(state.singles.sources?.skills ?? {}).some((x) => x.enabled)
   const jobs = Object.values(state.jobs).filter((j) => j.mergedInto === null)
   const apps = Object.values(state.applications)
   const companies = state.companies
@@ -48,9 +51,15 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
 
   if (jobs.length === 0 && apps.length === 0) {
     return (
-      <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 설정에서 공고 소스를 켜고 위쪽의 「새 공고 찾기」를 눌러 보세요.">
-        <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 설정으로 가기</a>
-      </Empty>
+      sourcesOn ? (
+        <Empty icon={MagnifyingGlass} title="준비가 끝났습니다" text="켜 둔 사이트에서 찾는 조건에 맞는 공고를 모으고, 공고마다 적합도를 매깁니다. 다 찾으면 이 화면에 오늘 볼 공고가 나옵니다.">
+          <button type="button" className="ui-btn ui-btn--primary ui-btn--lg" onClick={() => run({ task: 'find-jobs' })}><MagnifyingGlass size={18} aria-hidden />새 공고 찾기</button>
+        </Empty>
+      ) : (
+        <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="조사 설정에서 공고를 찾을 사이트를 켜 주세요.">
+          <a className="ui-btn ui-btn--primary" href={href('sources')}>조사 설정으로 가기</a>
+        </Empty>
+      )
     )
   }
 

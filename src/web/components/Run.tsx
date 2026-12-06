@@ -216,6 +216,9 @@ const AUTH_BADGE = {
   unknown: ['warning', '확인 못 함'],
 } as const
 
+// 설치 안내 문서. 설치 명령과 로그인 방법은 서버가 note에 적어 준다
+const INSTALL_DOC: Record<string, string> = { 'claude-code': 'https://docs.claude.com/claude-code', codex: 'https://github.com/openai/codex' }
+
 // 이 컴퓨터의 에이전트 고르기. 설치돼 있고 구독 계정으로 로그인된 것만 고를 수 있다
 export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤 에이전트로 할까요?' }: { agents: AgentInfo[] | null; agent: string; onPick: (id: string) => void; onRecheck: () => void; legend?: string }) {
   return (
@@ -228,7 +231,7 @@ export function AgentPicker({ agents, agent, onPick, onRecheck, legend = '어떤
             <input className="ui-selectable-card__input" type="radio" name="run-agent" value={a.id} checked={agent === a.id} disabled={!a.ready} onChange={() => onPick(a.id)} />
             <span className="ui-selectable-card__body">
               <span className="ui-selectable-card__head">{a.label} <Badge tone={tone}>{text}</Badge></span>
-              <span className="ui-selectable-card__desc">{[a.version ? `버전 ${a.version}` : null, a.ready ? null : a.note].filter(Boolean).join('. ')}</span>
+              <span className="ui-selectable-card__desc">{[a.version ? `버전 ${a.version}` : null, a.ready ? null : a.note].filter(Boolean).join('. ')}{!a.installed && INSTALL_DOC[a.id] ? <> <a className="app-link-text" href={INSTALL_DOC[a.id]} target="_blank" rel="noreferrer noopener">설치 안내</a></> : null}</span>
             </span>
             <span className="ui-selectable-card__mark" aria-hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
           </label>
@@ -324,10 +327,12 @@ export function BrowserCheck({ info, onRecheck }: { info: BrowserInfo | null; on
 
 // 실행 전에 무엇을 얼마나 하는지 보인다
 function RunPreview({ req, state, todo }: { req: Request; state: VaultState; todo: Todo | null }) {
+  const [skills, setSkills] = useState<{ name: string; label: string }[]>([])
+  useEffect(() => { void api.skills().then(setSkills).catch(() => {}) }, [])
   const enabled = Object.entries(state.singles.sources?.skills ?? {}).filter(([, v]) => v.enabled).map(([k]) => k)
   const search = state.singles.settings?.search ?? { sort: 'latest', limitPerSite: 30, limitPerRun: 30 }
   const careers = (state.singles.watchlist?.companies ?? []).filter((c) => c.enabled && c.careersUrl).length
-  const label = (name: string) => name.replace(/^(source|company)-/, '')
+  const label = (name: string) => skills.find((s) => s.name === name)?.label ?? name.replace(/^(source|company)-/, '')
   if (req.task === 'find-jobs') {
     const jobSources = enabled.filter((k) => k.startsWith('source-') && k !== 'source-career-pages')
     const careerOn = enabled.includes('source-career-pages')
@@ -338,6 +343,7 @@ function RunPreview({ req, state, todo }: { req: Request; state: VaultState; tod
           : <p>공고 소스 {jobSources.length}곳{careerOn ? `, 회사 채용 사이트 ${careers}곳` : ''}. {search.sort === 'popular' ? '인기순' : '최신순'}, 새 공고 {search.limitPerRun}건까지(켠 사이트가 나눠 읽습니다).</p>}
         {todo && todo.queryNeeded.length > 0 ? <p className="app-muted">처음이거나 찾는 조건이 바뀌어서, 에이전트가 먼저 {todo.queryNeeded.map(label).join(', ')}의 검색 조건을 정합니다.</p> : null}
         {todo && todo.judge.length > 0 ? <p className="app-muted">지난번에 읽어 두고 고르지 못한 공고 {todo.judge.length}건도 이번에 고릅니다.</p> : null}
+        {jobSources.length + (careerOn ? 1 : 0) > 0 ? <p className="app-muted">사이트 수와 공고 수에 따라 보통 10~40분 걸립니다. 공고를 고르고 적합도를 매기는 데 에이전트 구독 사용량을 씁니다. 도중에 멈춰도 그때까지 찾은 공고는 남습니다.</p> : null}
       </div>
     )
   }

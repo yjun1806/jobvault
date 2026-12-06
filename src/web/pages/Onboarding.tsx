@@ -28,6 +28,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
   const [agent, setAgent] = useState<string>(state.singles.settings?.defaultAgent ?? 'claude-code')
   const [importRun, setImportRun] = useState<string | null>(null)
   const save = useSave()
+  const agentSave = useSave() // 준비 단계 저장 알림이 다음 단계에 남지 않게 따로 둔다
   const browser = useBrowser()
 
   const loadAgents = (fresh: boolean) => api.agents(fresh).then((a) => {
@@ -37,6 +38,18 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
   })
   useEffect(() => { void loadAgents(false) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 조사할 곳 단계에 처음 오면, 로그인이 필요 없는 공고 사이트 몇 곳을 켜 둔다(끄고 켜기는 바로 아래에서)
+  const sourceSkills = (skills ?? []).filter((s) => s.kind === 'source' && s.name !== 'source-career-pages')
+  const anyOn = Object.values(state.singles.sources?.skills ?? {}).some((x) => x.enabled)
+  const [seeded, setSeeded] = useState(false)
+  useEffect(() => {
+    if (step !== 4 || seeded || skills === null) return
+    setSeeded(true)
+    if (anyOn) return
+    const pick = sourceSkills.filter((s) => !s.needs.includes('login')).slice(0, 3)
+    void Promise.all(pick.map((s) => api.setSource(s.name, true)))
+  }, [step, skills]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const chosen = agents?.find((a) => a.id === agent && a.ready) ?? null
   const run = importRun ? state.runs[importRun] : undefined
   const analyzing = run?.status === 'running'
@@ -44,7 +57,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
   const saveAgent = () => {
     if (!chosen) return
     const cur = state.singles.settings
-    void save.run(() => api.putSingle('settings', {
+    void agentSave.run(() => api.putSingle('settings', {
       defaultAgent: chosen.id,
       browser: cur?.browser ?? 'ego-lite',
       mapSite: cur?.mapSite ?? 'naver',
@@ -92,7 +105,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
                 <BrowserCheck info={browser.info} onRecheck={browser.recheck} />
               </div>
               <div className="app-toolbar">
-                <SaveStatus state={save.state} />
+                <SaveStatus state={agentSave.state} />
                 <span style={{ flex: 1 }} />
                 {agents !== null && !chosen ? <button type="button" className="ui-btn ui-btn--ghost" onClick={next}>에이전트 없이 계속</button> : null}
                 <button type="button" className="ui-btn ui-btn--primary" disabled={!chosen} onClick={saveAgent}>다음</button>
@@ -128,19 +141,20 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
           {step === 3 ? (
             <>
               <Head title="어떤 공고를 찾을까요?" text="에이전트는 이 조건으로 공고를 찾고 적합도를 매깁니다. 나중에 찾는 조건 화면에서 바꿀 수 있습니다." />
-              <PreferencesForm prefs={state.singles.preferences} onSaved={next} onBack={prev} submitLabel="저장하고 조사할 곳 고르기" />
+              <PreferencesForm prefs={state.singles.preferences} me={state.singles.me} onSaved={next} onBack={prev} submitLabel="저장하고 조사할 곳 고르기" />
             </>
           ) : null}
           {step === 4 ? (
             <>
               <Head title="어디서 찾을까요?" text="켜 둔 사이트에서만 공고를 찾습니다. 가고 싶은 회사가 있으면 회사 이름이나 채용 페이지 주소를 더해 두세요." />
-              <SkillGrid skills={(skills ?? []).filter((s) => s.kind === 'source' && s.name !== 'source-career-pages')} state={state} loading={skills === null} empty="아직 공고 소스 스킬이 없습니다. git pull로 받으면 나타납니다." />
+              <SkillGrid skills={sourceSkills} state={state} loading={skills === null} empty="아직 공고 소스 스킬이 없습니다. git pull로 받으면 나타납니다." />
               <h3 className="ui-heading ui-heading--3" style={{ margin: 0 }}>회사 채용 사이트</h3>
               <CareerSites state={state} />
               <div className="app-toolbar">
                 <button type="button" className="ui-btn ui-btn--secondary" onClick={prev}>이전</button>
                 <span style={{ flex: 1 }} />
-                <button type="button" className="ui-btn ui-btn--primary" disabled={!state.singles.me || !state.singles.preferences} onClick={onDone}>시작하기</button>
+                {anyOn ? null : <span className="app-muted">사이트를 하나 이상 켜 주세요</span>}
+                <button type="button" className="ui-btn ui-btn--primary" disabled={!state.singles.me || !state.singles.preferences || !anyOn} onClick={onDone}>시작하기</button>
               </div>
             </>
           ) : null}

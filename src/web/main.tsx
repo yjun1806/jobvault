@@ -79,7 +79,7 @@ function App() {
   const needsSetup = Boolean(store.state && (!store.state.singles.me || !store.state.singles.preferences))
   if (needsSetup && !inSetup) setInSetup(true)
   if (store.state && (inSetup || route.page === 'setup')) {
-    return <Onboarding state={store.state} onDone={() => { setInSetup(false); window.location.hash = '#/sources' }} />
+    return <Onboarding state={store.state} onDone={() => { setInSetup(false); window.location.hash = '#/today' }} />
   }
 
   return (
