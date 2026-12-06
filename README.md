@@ -62,11 +62,11 @@ jobvault는 세 가지 위에서 돕니다. 사이트는 **ego lite 브라우저
 
 | 출처 | 알아내는 것 | 로그인 |
 | --- | --- | --- |
-| <img src=".agents/skills/company-blind/icon.png" width="16" height="16" alt=""> [블라인드](https://www.teamblind.com/kr/) | 현직자 평판, 분위기 | 필요. 리뷰를 써야 다 보이는 경우가 있음 |
-| <img src=".agents/skills/company-jobplanet/icon.png" width="16" height="16" alt=""> [잡플래닛](https://www.jobplanet.co.kr) | 평점, 항목별 점수, 추천율, 성장 가능성, 리뷰 | 필요. 무료 계정은 점수와 통계까지, 리뷰 본문은 멤버십이나 리뷰 작성 뒤에 보임 |
+| <img src=".agents/skills/company-blind/icon.png" width="16" height="16" alt=""> [블라인드](https://www.teamblind.com/kr/) | 현직자 평판, 분위기 | 필요 |
+| <img src=".agents/skills/company-jobplanet/icon.png" width="16" height="16" alt=""> [잡플래닛](https://www.jobplanet.co.kr) | 평점, 항목별 점수, 추천율, 성장 가능성, 리뷰 | 필요 |
 | 공개 정보 | 회사 홈페이지, 뉴스, 투자 기사, 공시로 하는 일, 규모, 성장성, 주소 | 필요 없음 |
 
-블라인드와 잡플래닛은 계정 등급에 따라 보이는 리뷰가 다릅니다. jobvault는 내 계정에 보이는 것만 읽고, 가려진 리뷰를 풀려고 결제하거나 리뷰를 쓰지 않습니다. 일부만 읽었으면 회사 조사 결과에 「리뷰 3건만 봄」처럼 읽은 범위를 남기고, 평점 하나로 평판을 단정하지 않습니다.
+블라인드와 잡플래닛은 계정 등급에 따라 보이는 리뷰가 다릅니다. 잡플래닛 무료 계정은 평점, 항목별 점수, 추천율, 성장 가능성까지 보이고 리뷰 본문은 멤버십이나 리뷰 작성 뒤에 보입니다. 블라인드도 리뷰를 써야 다 보이는 경우가 있습니다. jobvault는 내 계정에 보이는 것만 읽고, 가려진 리뷰를 풀려고 결제하거나 리뷰를 쓰지 않습니다. 일부만 읽었으면 회사 조사 결과에 「리뷰 3건만 봄」처럼 읽은 범위를 남기고, 평점 하나로 평판을 단정하지 않습니다.
 
 **출퇴근**: 길찾기는 네이버 지도, 지도 그림은 OpenFreeMap을 씁니다. 수도권 지하철 노선은 저장소에 들어 있어 빠르게 그립니다.
 
