@@ -533,9 +533,10 @@ export function workPrompt(runId: string, task: ResearchTask, root: string, skip
     ...header(runId, task, root, skip, repoRoot),
     `기계 단계(사이트 읽기)는 서버가 끝냈다. 남은 일은 pnpm -s jv todo ${task} --run ${runId} 로 본다.`,
     `.agents/skills/${skill}/SKILL.md 의 「에이전트 단계」를 그대로 따른다. 기계 단계(scripts/research.ts)는 다시 돌리지 않는다.`,
+    task === 'find-jobs' ? `todo 의 manualSources 소스(리멤버 등)는 그 스킬의 읽기 스크립트(node .agents/skills/<소스>/scripts/read.ts)로 읽는다. 브라우저를 직접 여는 것이 아니므로 이 실행에서도 된다.` : '',
     `출퇴근은 재지 않는다(commute 스킬, scripts/commute.ts 모두). 서버가 잰다.`,
     `끝내기 전에 pnpm -s check 를 통과시킨다.`,
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 }
 
 export function startResearch(opts: { root: string; repoRoot: string; agent: AgentId; task: ResearchTask; ids?: string[]; skipLogin?: string[] }): { id: string } {

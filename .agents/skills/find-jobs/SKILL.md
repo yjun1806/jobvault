@@ -76,7 +76,10 @@ jobvault:
 
 ### 수집 스크립트가 없는 소스(`manualSources`)
 
-리멤버처럼 스크립트가 없는 소스는 그 스킬 문서대로 ego lite로 직접 읽는다. 목록에서 공고 주소를 모으면 먼저 `jv seen filter`로 거른다: `echo '[{"url":"…"}]' | pnpm -s jv seen filter`. 결과의 `fresh`만 상세를 연다.
+리멤버처럼 서버가 미리 모으지 못하는 소스는 에이전트가 그 스킬의 읽기 스크립트로 읽는다(리멤버는 `node .agents/skills/source-remember/scripts/read.ts --search <낱말>`와 `--url <공고 주소>`). 버튼 실행에서도 이 스크립트는 쓸 수 있다. 쓰는 법은 그 스킬 문서의 「목록 읽는 법」을 따른다.
+
+- 목록에서 공고 주소를 모으면 먼저 `jv seen filter`로 거른다: `echo '[{"url":"…"}]' | pnpm -s jv seen filter`. 결과의 `fresh`만 상세를 연다.
+- 읽기 스크립트가 없는 소스만 ego lite로 직접 읽는다. 이것은 대화 실행에서만 하고, 버튼 실행에서는 그 소스를 failed로 남긴다.
 
 ## 지키는 것
 

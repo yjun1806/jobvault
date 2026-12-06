@@ -26,7 +26,7 @@ export type CompanyTodo = { id: string; name: string; skill: string; reason: 'mi
 export type Todo = {
   task: Task
   queryNeeded: string[] // 검색 인자를 (다시) 정해야 하는 공고 소스
-  manualSources: string[] // 수집 스크립트가 없어 에이전트가 직접 읽는 공고 소스(대화에서 사이트를 돌 때)
+  manualSources: string[] // 서버가 미리 모으지 못해(list.ts 없음) 에이전트가 읽는 공고 소스. 스킬의 읽기 스크립트(read.ts)가 있으면 버튼 실행에서도 그것으로 읽는다
   judge: InboxItem[]
   reread: { id: string; title: string; fields: string[] }[]
   heal: { skill: string; script: string; count: number; kinds: string[]; input: string | null; message: string }[] // 이번 실행에서 난 스크립트 고장 신호(auto-heal 스킬)

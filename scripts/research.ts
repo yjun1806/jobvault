@@ -8,7 +8,7 @@
 // 실행 한 번에 새로 조사하는 공고는 limitPerRun(기본 30)건이다. 대기열에 남은 공고를 먼저 세고, 남은 몫을 켠 사이트가 똑같이 나눈다.
 // 사이트들은 동시에 읽는다.
 // 검색 인자가 없거나 찾는 조건이 바뀐 소스는 건너뛰고 결과의 queryNeeded 에 적는다. 에이전트가 jv source query 로 정한 뒤 다시 돌린다.
-// 수집 스크립트가 없는 소스(리멤버 등)는 manual 에 적는다. 에이전트가 스킬 문서대로 직접 읽는다.
+// 수집 스크립트(list.ts)가 없는 소스(리멤버 등)는 manual 에 적는다. 에이전트가 그 스킬의 읽기 스크립트(read.ts)로 읽는다.
 //
 // 결과(표준 출력 한 줄 JSON):
 //   find-jobs:   {"ok":true,"task":"find-jobs","collected":[{"skill":"source-wanted","read":8,"listed":50,"failed":0}],"queryNeeded":[],"manual":["source-remember"],"failed":[…]}

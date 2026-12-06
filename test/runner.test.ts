@@ -162,3 +162,10 @@ describe('Claude Code에게 도구 범위를 먼저 알린다', () => {
   })
 })
 
+describe('리멤버처럼 서버가 미리 모으지 못하는 소스', () => {
+  it('공고 찾기 지시에 읽기 스크립트로 읽으라고 적는다', () => {
+    expect(workPrompt('RUN-1', 'find-jobs', '/tmp/d', [])).toMatch(/manualSources.*read\.ts/)
+    expect(workPrompt('RUN-1', 'update-jobs', '/tmp/d', [])).not.toMatch(/manualSources/)
+  })
+})
+
