@@ -158,19 +158,20 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
   const renderRow = (j: Job) => {
     const app = appByJob.get(j.id)
+    const place = placeLine(j.location.text, state.companies[j.companyId])
     const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
     return (
       <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} data-viewed={j.viewedAt ? 'true' : undefined} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
         <td>
           <a className="app-link" href={href('jobs', j.id)}>
             <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} />{app ? <AppMark a={app} /> : null}</span>
-            <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
+            {place ? <span className="ui-table__sub">{place}</span> : null}
           </a>
         </td>
+        <td className="app-co-cell" onClick={(e) => e.stopPropagation()}><CompanyVerdicts c={state.companies[j.companyId]} /></td>
         <td className="app-wide-only">{experienceText(j.experience)}</td>
         <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
-        <td className="app-wide-only" onClick={(e) => e.stopPropagation()}><CompanyVerdicts c={state.companies[j.companyId]} /></td>
-        <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
+        <td className="app-hide-narrow app-src-cell"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
         <td><Fit score={j.fit?.score} /></td>
         <td className="app-hide-narrow app-rowact-cell"><RowTriage job={j} onPick={pick} /></td>
       </tr>
@@ -221,8 +222,8 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
           {duplicates.length > 0 ? <DuplicateAlert pairs={duplicates.flatMap((d) => d.possibleDuplicateOf.filter((x) => state.jobs[x]).map((x) => [d, state.jobs[x]!] as const))} coName={coName} /> : null}
 
           <div className="app-tablebox">
-            <table className="ui-table">
-              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-wide-only">회사</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col" className="app-hide-narrow"><span className="ui-sr-only">분류</span></th></tr></thead>
+            <table className="ui-table app-jobtable">
+              <thead><tr><th scope="col" className="app-col-title">공고</th><th scope="col">회사</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-hide-narrow app-src-cell">출처</th><th scope="col">적합도</th><th scope="col" className="app-hide-narrow"><span className="ui-sr-only">분류</span></th></tr></thead>
               <tbody>
                 {main.map(renderRow)}
                 {low.length > 0 ? (
