@@ -82,6 +82,4 @@ export function josa(word: string, withBatchim: string, without: string): string
   return word + (batchim ? withBatchim : without)
 }
 
-export function fitLevel(score: number): 'high' | 'mid' | 'low' {
-  return score >= 80 ? 'high' : score >= 55 ? 'mid' : 'low'
-}
+export { fitLevel } from '../../shared/fit.ts'

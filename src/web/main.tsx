@@ -19,9 +19,11 @@ import { useRoute } from './lib/router.ts'
 import { Shell } from './components/Shell.tsx'
 import { Empty } from './components/ui.tsx'
 import { Today } from './pages/Today.tsx'
-import { Jobs, JobDrawer } from './pages/Jobs.tsx'
+import { Jobs } from './pages/Jobs.tsx'
+import { JobDrawer } from './pages/jobs/JobDrawer.tsx'
 import { Applications } from './pages/Applications.tsx'
-import { Companies, CompanyDrawer } from './pages/Companies.tsx'
+import { Companies } from './pages/Companies.tsx'
+import { CompanyDrawer } from './pages/companies/CompanyDrawer.tsx'
 import { PeekProvider } from './components/Drawer.tsx'
 import { ApplicationDetail } from './pages/ApplicationDetail.tsx'
 import { Profile } from './pages/Profile.tsx'
@@ -43,14 +45,7 @@ const TITLES: Record<string, string> = {
 function App() {
   const store = useVault()
   const route = useRoute()
-  const [, tick] = useState(0)
   const [inSetup, setInSetup] = useState(false)
-  // 「방금」 강조가 시간이 지나면 풀리도록 가끔 다시 그린다
-  useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 5000)
-    return () => clearInterval(t)
-  }, [])
-
   // 테마: 설정이 있으면 따르고, 없으면 시스템 설정
   const theme = store.state?.singles.settings?.theme ?? 'system'
   useEffect(() => {

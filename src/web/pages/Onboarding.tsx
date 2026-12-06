@@ -6,7 +6,10 @@ import { api, type AgentInfo } from '../lib/api.ts'
 import { MeForm, PreferencesForm } from '../components/profileForms.tsx'
 import { AgentPicker, RunLog, BrowserCheck, useBrowser } from '../components/Run.tsx'
 import { useSave, SaveStatus } from '../components/forms.tsx'
-import { SkillGrid, CareerSites, useSkills } from './Sources.tsx'
+import { useSkills } from '../components/skills/useSkills.ts'
+import { SkillGrid } from '../components/skills/SkillGrid.tsx'
+import { CareerSites } from '../components/skills/CareerSites.tsx'
+import { saveSettings } from '../lib/settings.ts'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 
 const STEPS = [
@@ -59,17 +62,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
 
   const saveAgent = () => {
     if (!chosen) return
-    const cur = state.singles.settings
-    void agentSave.run(() => api.putSingle('settings', {
-      defaultAgent: chosen.id,
-      browser: cur?.browser ?? 'ego-lite',
-      mapSite: cur?.mapSite ?? 'naver',
-      theme: cur?.theme ?? 'system',
-      ...(cur?.search ? { search: cur.search } : {}),
-      ...(cur?.claudeModel ? { claudeModel: cur.claudeModel } : {}),
-      ...(cur?.schedule ? { schedule: cur.schedule } : {}),
-      ...(cur ? { notify: cur.notify } : {}),
-    })).then((ok) => { if (ok) next() })
+    void agentSave.run(() => saveSettings(state.singles.settings, { defaultAgent: chosen.id })).then((ok) => { if (ok) next() })
   }
 
   const analyze = () => {

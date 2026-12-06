@@ -1,9 +1,11 @@
 // 공고 분류에 딸린 부품: 목록 줄의 분류 버튼, 제외 이유 고르기, 쌓인 이유로 하는 제안, 오래 둔 공고 안내
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { BookmarkSimple, Clock, Prohibit, Lightbulb, HourglassMedium } from '@phosphor-icons/react'
 import type { Job } from '../lib/types.ts'
-import { SKIP_REASONS, STALE_DAYS, type Triage } from '../lib/triage.ts'
+import { SKIP_REASONS, STALE_DAYS, triagePatch, type Triage } from '../lib/triage.ts'
 import { triageLabel } from '../lib/labels.ts'
+import { api } from '../lib/api.ts'
+import { useSave } from './forms.tsx'
 
 export const TRIAGE_OPTS = [
   ['interested', '관심', BookmarkSimple, 'i'],
@@ -12,6 +14,49 @@ export const TRIAGE_OPTS = [
 ] as const
 
 export type PickFn = (job: Job, v: Triage, rect: DOMRect | null) => void
+
+export type TriageApi = {
+  pick: PickFn
+  save: ReturnType<typeof useSave>
+  // 제외를 골랐을 때 이유를 묻는 창. 묻는 중이 아니면 null
+  askNode: ReactNode
+  asking: boolean
+}
+
+type Advance = (() => void) | undefined
+
+// 분류를 저장하고, 제외면 이유를 묻는다. 이유는 제외와 함께 저장하므로 이유를 안 골라도 제외는 남는다.
+// onAdvance가 돌려준 함수는 분류가 끝난 뒤(제외면 이유를 고르거나 닫은 뒤) 한 번 실행한다. 선택을 다음 공고로 넘길 때 쓴다
+export function useTriage({ onAdvance }: { onAdvance?: (job: Job, next: Triage) => Advance } = {}): TriageApi {
+  const save = useSave()
+  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null; advance: Advance } | null>(null)
+  const advanceRef = useRef(onAdvance)
+  advanceRef.current = onAdvance
+  // 제외 저장이 끝난 뒤에 이유를 저장해, 두 요청의 순서가 뒤바뀌지 않게 한다
+  const last = useRef<Promise<unknown>>(Promise.resolve())
+  const run = save.run
+
+  const pick = useCallback<PickFn>((job, v, rect) => {
+    const patch = triagePatch(job.triage, v)
+    const advance = advanceRef.current?.(job, patch.triage)
+    if (patch.triage === 'skipped') setAsk({ id: job.id, rect, advance })
+    else advance?.()
+    last.current = run(() => api.patchJob(job.id, patch), patch.triage === 'new' ? '분류를 풀었습니다' : `${triageLabel[patch.triage]}로 저장했습니다`)
+  }, [run])
+
+  const close = () => {
+    ask?.advance?.()
+    setAsk(null)
+  }
+  const reason = (text: string) => {
+    const id = ask?.id
+    close()
+    if (!id) return
+    last.current = last.current.then(() => run(() => api.patchJob(id, { triage: 'skipped', skipReason: text }), `제외 이유를 「${text}」로 저장했습니다`))
+  }
+
+  return { pick, save, asking: ask !== null, askNode: ask ? <SkipAsk rect={ask.rect} onReason={reason} onClose={close} /> : null }
+}
 
 // 목록 줄 끝의 분류 버튼. 줄에 올리거나 포커스가 가면 보이고, 이미 고른 분류는 늘 보인다. 눌러도 줄은 열리지 않는다
 export function RowTriage({ job, onPick }: { job: Job; onPick: PickFn }) {

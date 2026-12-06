@@ -63,7 +63,9 @@
   .app-feed__icon--agent { background: var(--accent-soft); color: var(--accent-text); }
   .app-feed__text { font: 400 13px/20px var(--font-sans); }
   .app-feed__time { font: 400 12px/16px var(--font-mono); color: var(--text-3); }
-  .app-feed__item--fresh .app-feed__text { font-weight: 500; }
+  /* 60초 동안만 굵게 */
+  @keyframes app-feed-fresh { 0%, 99% { font-weight: 500; } }
+  .app-feed__item--fresh .app-feed__text { animation: app-feed-fresh 60s linear; }
 
   /* 적합도 점수 */
   .app-fit { display: inline-flex; align-items: center; gap: var(--space-8); font: 600 13px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -75,7 +77,9 @@
   .app-fit--low .app-fit__bar > span { background: var(--text-3); }
 
   /* 공고 표의 새 행 */
-  .app-row--fresh td { background: var(--accent-soft); }
+  /* 방금 바뀐 줄의 강조. 8초(store.ts의 FRESH_MS)가 지나면 CSS가 스스로 푼다 */
+  @keyframes app-fresh-row { 0%, 60% { background-color: var(--accent-soft); } }
+  .app-row--fresh td { animation: app-fresh-row 8s var(--ease-smooth-out); }
   .app-flag { margin-left: var(--space-4); padding: 0 var(--space-6); border-radius: var(--radius-sm); font: 700 10px/16px var(--font-sans); letter-spacing: 0.02em; vertical-align: 1px; }
   .app-flag--new { background: var(--accent-soft); color: var(--accent-text); }
   .app-flag--up { background: var(--info-soft); color: var(--info-text); }
@@ -108,6 +112,8 @@
   .app-card { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-14, 14px); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); text-decoration: none; color: inherit; }
   .app-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
   .app-card--lifted { box-shadow: var(--shadow-md); border-color: var(--accent); transform: rotate(-1.5deg); }
+  @keyframes app-fresh-card { 0%, 60% { box-shadow: var(--shadow-md); border-color: var(--accent); transform: rotate(-1.5deg); } }
+  .app-card--fresh { animation: app-fresh-card 8s var(--ease-smooth-out); }
   .app-card__co { font: 500 12px/16px var(--font-sans); color: var(--text-2); }
   .app-card__title { font: 600 14px/20px var(--font-sans); }
   .app-card__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font: 400 12px/16px var(--font-sans); color: var(--text-3); }
@@ -272,7 +278,6 @@
   .app-row[data-viewed] .ui-table__primary { font-weight: 400; color: var(--text-2); }
   .app-row[data-viewed] .app-link:hover .ui-table__primary { color: var(--accent-text); }
   .app-row[aria-selected="true"] td { background: var(--surface-hover); }
-  .app-row--fresh td { transition: background-color var(--duration-very-slow) var(--ease-smooth-out); }
   .app-live--off .app-live__dot { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-soft); }
   .app-muted { color: var(--text-3); }
   .app-issues { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding-left: var(--space-20); font: 400 13px/20px var(--font-sans); }

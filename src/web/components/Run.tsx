@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X, CaretUp, MagnifyingGlass, Pause, Info, CheckCircle, WarningCircle, ArrowSquareOut, ArrowClockwise, LockSimple, ChatText, Wrench } from '@phosphor-icons/react'
 import type { Run, VaultState } from '../lib/types.ts'
-import { api, errorText, type AgentInfo, type BrowserInfo, type LogLine, type Todo } from '../lib/api.ts'
+import { api, type AgentInfo, type BrowserInfo, type LogLine, type Todo } from '../lib/api.ts'
 import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
@@ -203,10 +203,6 @@ function StepRows({ run }: { run: Run }) {
       ))}
     </ol>
   )
-}
-
-export function errorOf(e: unknown) {
-  return errorText(e)
 }
 
 const AUTH_BADGE = {

@@ -6,7 +6,7 @@ import type { Application, VaultState } from '../lib/types.ts'
 import { Badge, Section, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { api } from '../lib/api.ts'
-import { appliedPatch } from '../lib/apply.ts'
+import { appliedPatch, nowIso } from '../lib/apply.ts'
 import { daysUntil, monthDay, monthDayTime, todayIso } from '../lib/format.ts'
 import { outcomeLabel, outcomeTone, stageLabel, stageTone } from '../lib/labels.ts'
 import { useSave, SaveStatus, Select, TextInput, TextArea, LinesInput } from '../components/forms.tsx'
@@ -15,7 +15,6 @@ import { useRunAgent } from '../components/Run.tsx'
 type Stage = Application['stage']
 const STAGES = Object.entries(stageLabel) as [Stage, string][]
 const OUTCOMES = Object.entries(outcomeLabel) as [NonNullable<Application['result']>['outcome'], string][]
-const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 export function ApplicationDetail({ state, id }: { state: VaultState; id: string }) {
   const app = state.applications[id]
@@ -78,7 +77,7 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
             <QuickEvent app={app} />
             {app.events.length === 0 ? <p className="app-muted">아직 기록이 없습니다.</p> : (
               <ol className="ui-timeline">
-                {[...app.events].sort((a, b) => b.at.localeCompare(a.at)).map((e, i) => (
+                {[...app.events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((e, i) => (
                   <li className={`ui-timeline__item${e.tone === 'neutral' ? '' : ` ui-timeline__item--${e.tone}`}`} key={i}>
                     <span className="ui-timeline__dot" />
                     <div className="ui-timeline__body">

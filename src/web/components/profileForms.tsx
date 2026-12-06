@@ -1,7 +1,8 @@
 // 나, 찾는 조건 입력. 처음 설정과 찾는 조건 화면이 함께 쓴다
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { Me, Preferences } from '../lib/types.ts'
 import { api } from '../lib/api.ts'
+import { changedFields } from '../lib/settings.ts'
 import { useSave, SaveStatus, TextInput, NumberInput, NumberField, ListInput, Segmented, Check2, TextArea, Field } from './forms.tsx'
 
 type MeBody = Omit<Me, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'updatedBy'>
@@ -32,11 +33,23 @@ const strip = <T extends object>(v: T) => {
   return rest
 }
 
+// 이미 있는 설정은 바꾼 칸만 보내고, 처음 적는 것은 통째로 만든다
+// base는 이 창을 연 때(또는 마지막으로 저장한 때)의 값이다. 열려 있는 동안 다른 곳에서 바뀐 칸은 건드리지 않는다
+async function saveSingle<T extends Record<string, unknown>>(name: string, base: { current: T | undefined }, after: T) {
+  if (!base.current) await api.putSingle(name, after)
+  else {
+    const patch = changedFields(base.current, after)
+    if (Object.keys(patch).length > 0) await api.patchSingle(name, patch)
+  }
+  base.current = after
+}
+
 export function MeForm({ me, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { me?: Me; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
-  const [v, setV] = useState<MeBody>(me ? (strip(me) as MeBody) : emptyMe)
+  const base = useRef<MeBody | undefined>(me ? (strip(me) as MeBody) : undefined)
+  const [v, setV] = useState<MeBody>(base.current ?? emptyMe)
   const save = useSave()
   return (
-    <form className="app-form" onSubmit={(e) => { e.preventDefault(); void save.run(() => api.putSingle('me', v)).then((ok) => ok && onSaved?.()) }}>
+    <form className="app-form" onSubmit={(e) => { e.preventDefault(); void save.run(() => saveSingle('me', base, v)).then((ok) => ok && onSaved?.()) }}>
       <TextInput label="이름" value={v.name} onChange={(name) => setV({ ...v, name })} help="화면에만 보입니다. 밖으로 보내지 않습니다." />
       <Field label="지금 나는">
         {() => <Segmented label="지금 나는" value={v.stage} onChange={(stage) => setV({ ...v, stage, years: stage === 'new' ? 0 : v.years })} options={[['new', '신입'], ['experienced', '경력'], ['returning', '다시 시작']]} />}
@@ -54,11 +67,12 @@ export function MeForm({ me, onSaved, onBack, backLabel = '이전', submitLabel 
 }
 
 export function PreferencesForm({ prefs, me, onSaved, onBack, backLabel = '이전', submitLabel = '저장' }: { prefs?: Preferences; me?: Me | null; onSaved?: () => void; onBack?: () => void; backLabel?: string; submitLabel?: string }) {
-  const [v, setV] = useState<PrefBody>(prefs ? (strip(prefs) as PrefBody) : prefsFromMe(me))
+  const base = useRef<PrefBody | undefined>(prefs ? (strip(prefs) as PrefBody) : undefined)
+  const [v, setV] = useState<PrefBody>(base.current ?? prefsFromMe(me))
   const save = useSave()
   const types: [PrefBody['employmentTypes'][number], string][] = [['full-time', '정규직'], ['contract', '계약직'], ['intern', '인턴'], ['part-time', '파트타임'], ['freelance', '프리랜서']]
   return (
-    <form className="app-form" onSubmit={(e) => { e.preventDefault(); void save.run(() => api.putSingle('preferences', v)).then((ok) => ok && onSaved?.()) }}>
+    <form className="app-form" onSubmit={(e) => { e.preventDefault(); void save.run(() => saveSingle('preferences', base, v)).then((ok) => ok && onSaved?.()) }}>
       <ListInput label="직무" wide value={v.roles} onChange={(roles) => setV({ ...v, roles })} help="쉼표로 나눠 적습니다. 예: 프론트엔드 개발, 웹 개발" />
       <Field label="지원할 공고의 경력 조건" wide help="「경력 3년 이상」처럼 하한만 적힌 공고는 하한이 이 범위 안이면 넣습니다.">
         {() => (

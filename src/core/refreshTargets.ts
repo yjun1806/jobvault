@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type * as s from '../shared/schema/index.ts'
 import { readJson } from './store.ts'
 import { loadJobs } from './ops.ts'
+import { isOpen } from '../shared/jobState.ts'
 
 export const REFRESH_MAX = 80
 const HOUR = 60 * 60 * 1000
@@ -32,7 +33,7 @@ export function refreshTargets(root: string, ids: string[] | null = null, now = 
     return age > (old ? 7 * 24 * HOUR : 24 * HOUR)
   }
   const jobs = loadJobs(root)
-    .filter((j) => (wanted ? wanted.has(j.id) : j.mergedInto === null && j.triage !== 'skipped' && j.sources.some((x) => x.open)))
+    .filter((j) => (wanted ? wanted.has(j.id) : j.mergedInto === null && j.triage !== 'skipped' && isOpen(j)))
     .sort((a, b) => rank(a) - rank(b))
   const all = jobs.flatMap((j) => j.sources.filter((x) => due(j, x)).map((src) => ({ job: j, src })))
   return { targets: all.slice(0, REFRESH_MAX), left: Math.max(0, all.length - REFRESH_MAX) }

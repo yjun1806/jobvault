@@ -391,3 +391,22 @@ describe('abs: data 밖 경로', () => {
     expect(abs(root, 'jobs/J-0001.json')).toBe(join(root, 'jobs', 'J-0001.json'))
   })
 })
+
+describe('touchRun', () => {
+  it('진행 중인 실행은 updatedAt만 새로 하고 true, 끝났거나 없으면 false', () => {
+    const { id } = ops.startRun(root, { mode: 'button', agent: 'claude-code', task: 'find-jobs', skills: ['source-wanted'] }, by)
+    ops.stepRun(root, id, { skill: 'source-wanted', status: 'running' }, by)
+    const old = { ...read(`runs/${id}.json`), updatedAt: '2026-01-01T00:00:00+09:00' }
+    write(`runs/${id}.json`, old)
+    expect(ops.touchRun(root, id, 'system')).toBe(true)
+    const now = read(`runs/${id}.json`)
+    expect(now.updatedAt).not.toBe(old.updatedAt)
+    expect(now.steps).toEqual(old.steps)
+    expect(now.errors).toEqual(old.errors)
+    ops.finishRun(root, id, 'done', [], by)
+    const done = read(`runs/${id}.json`)
+    expect(ops.touchRun(root, id, 'system')).toBe(false)
+    expect(read(`runs/${id}.json`).updatedAt).toBe(done.updatedAt)
+    expect(ops.touchRun(root, 'RUN-20990101-000000', 'system')).toBe(false)
+  })
+})

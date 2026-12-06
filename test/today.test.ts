@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyTargets, applyUrl, isUrgent, loadTodayPicks, readPicks, resolvePicks, topUnsorted } from '../src/web/lib/today.ts'
+import { applySource, applyTargets, applyUrl, isUrgent, loadTodayPicks, pickPoolSize, readPicks, resolvePicks, topUnsorted } from '../src/web/lib/today.ts'
 import { isPassed, passRateByFit } from '../src/web/lib/passRate.ts'
 import { appliedPatch } from '../src/web/lib/apply.ts'
 
@@ -55,6 +55,22 @@ describe('하루 고정', () => {
     expect(readPicks(store, '2026-12-06')).toBeNull()
   })
 
+  it('고를 공고가 없어 비어 있던 날은 분류 전 공고가 생기면 다시 고르고, 그 뒤로는 고정한다', () => {
+    const store = new Mem()
+    const none = [job('J-1', 50, { triage: 'skipped' })]
+    expect(pickPoolSize(none)).toBe(0)
+    expect(loadTodayPicks(store, '2026-12-06', none)).toEqual([])
+    const some = [...none, job('J-2', 70)]
+    expect(pickPoolSize(some)).toBe(1)
+    expect(loadTodayPicks(store, '2026-12-06', some)).toEqual(['J-2'])
+    expect(loadTodayPicks(store, '2026-12-06', [...some, job('J-3', 99)])).toEqual(['J-2'])
+  })
+
+  it('고를 수 있는 공고 수는 분류 전이고 열린 공고만 센다', () => {
+    const jobs = [job('J-1', 1), job('J-2', 1, { triage: 'later' }), job('J-3', 1, { sources: [src(false)] }), job('J-4', 1, { mergedInto: 'J-1' }), job('J-5', 1, { sources: [] })]
+    expect(pickPoolSize(jobs)).toBe(1)
+  })
+
   it('저장된 값이 깨졌으면 새로 고른다', () => {
     const store = new Mem()
     store.setItem('jobvault.todayPicks.2026-12-06', '{oops')
@@ -90,6 +106,13 @@ describe('지원할 공고', () => {
     expect(applyUrl({ sources: [src(false, 'https://a')] })).toBe('https://a')
   })
 
+  it('지원 기록의 채널은 실제로 연 출처에서 만든다', () => {
+    const a = { ...src(false, 'https://a'), site: 'A' }
+    const b = { ...src(true, 'https://b'), site: 'B' }
+    expect(applySource({ sources: [a, b] })).toBe(b)
+    expect(applySource({ sources: [] })).toBeUndefined()
+  })
+
   it('「지원했어요」는 지원함 단계와 오늘 날짜, 기록 한 줄을 만든다', () => {
     const before = { events: [] as { at: string; title: string; note: string; tone: 'neutral' }[] }
     const p = appliedPatch(before, '2026-12-06', '2026-12-06T01:00:00Z')
@@ -103,9 +126,9 @@ describe('적합도별 서류 통과', () => {
     jobId, appliedAt, stage: stage as never,
     result: reached ? ({ outcome: 'rejected', at: '2026-12-01', stageReached: reached, reason: '', offer: null } as never) : null,
   })
-  const jobs = { 'J-1': { fit: { score: 80 } }, 'J-2': { fit: { score: 79 } }, 'J-3': { fit: { score: 60 } }, 'J-4': { fit: { score: 59 } }, 'J-5': { fit: null } } as never
+  const jobs = { 'J-1': { fit: { score: 80 } }, 'J-2': { fit: { score: 79 } }, 'J-3': { fit: { score: 55 } }, 'J-4': { fit: { score: 54 } }, 'J-5': { fit: null } } as never
 
-  it('구간 경계는 80, 60이고 결과의 도달 단계도 통과로 센다', () => {
+  it('구간 경계는 80, 55이고 결과의 도달 단계도 통과로 센다', () => {
     const apps = [
       app('J-1', '2026-11-01', 'interview'),
       app('J-2', '2026-11-01', 'closed', 'assignment'),
@@ -114,8 +137,8 @@ describe('적합도별 서류 통과', () => {
     ]
     expect(passRateByFit(apps, jobs)).toEqual([
       { label: '80점 이상', applied: 1, passed: 1 },
-      { label: '60~79점', applied: 2, passed: 1 },
-      { label: '60점 아래', applied: 1, passed: 0 },
+      { label: '55~79점', applied: 2, passed: 1 },
+      { label: '55점 아래', applied: 1, passed: 0 },
     ])
   })
 

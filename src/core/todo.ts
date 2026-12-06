@@ -8,6 +8,8 @@ import * as s from '../shared/schema/index.ts'
 import { abs, readJson } from './store.ts'
 import { loadJobs } from './ops.ts'
 import { listInbox, type InboxItem } from './inbox.ts'
+import { FIT_LOW } from '../shared/fit.ts'
+import { isOpen } from '../shared/jobState.ts'
 import { currentPrefsKey } from './prefsKey.ts'
 import { listSkills } from './skills.ts'
 import { refreshTargets } from './refreshTargets.ts'
@@ -17,7 +19,7 @@ export type Task = 'find-jobs' | 'update-jobs'
 
 // 한 실행에서 하는 양. 실제 속도와 사용량을 보고 바꾼다
 // 공고 찾기의 공고 수 상한은 data/settings.json search.limitPerRun(기본 30)이 정한다
-export const LIMITS = { companiesPerSource: 15, commute: 30, reread: 20, refreshJobs: 80, fitForResearch: 55 }
+export const LIMITS = { companiesPerSource: 15, commute: 30, reread: 20, refreshJobs: 80, fitForResearch: FIT_LOW }
 const DAY = 24 * 60 * 60 * 1000
 
 export type CompanyTodo = { id: string; name: string; skill: string; reason: 'missing' | 'stale' | 'retry' }
@@ -96,7 +98,7 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
     ? jobs.filter((j) => j.change && j.change.rereadAt === null && j.change.fields.some((f) => f !== '마감일' && f !== '마감 여부'))
       .map((j) => ({ id: j.id, title: j.title, fields: j.change!.fields }))
       // 주요 업무나 전형 칸이 생기기 전에 더한 공고: 제외하지 않았고 열린 것만 다시 읽어 채운다
-      .concat(jobs.filter((j) => (j.duties === null || j.hiring === null) && j.triage !== 'skipped' && j.sources.some((x) => x.open) && !(j.change && j.change.rereadAt === null))
+      .concat(jobs.filter((j) => (j.duties === null || j.hiring === null) && j.triage !== 'skipped' && isOpen(j) && !(j.change && j.change.rereadAt === null))
         .map((j) => ({ id: j.id, title: j.title, fields: [...(j.duties === null ? ['주요 업무'] : []), ...(j.hiring === null ? ['전형'] : [])] })))
       .slice(0, LIMITS.reread)
     : []
@@ -107,14 +109,14 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   let pool: { c: s.Company; hot: boolean; rank: number }[]
   let commutePool: s.Company[]
   if (task === 'find-jobs') {
-    // 이번 실행에서 새로 더한 공고의 회사. 회사 조사는 적합도가 「따져 볼 만함」(55) 이상인 공고의 회사만, 출퇴근은 모두
+    // 이번 실행에서 새로 더한 공고의 회사. 회사 조사는 적합도가 「따져 볼 만함」(FIT_LOW) 이상인 공고의 회사만, 출퇴근은 모두
     const fresh = jobs.filter((j) => opts.runId && j.runId === opts.runId).sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1))
     const ids = [...new Set(fresh.filter((j) => (j.fit?.score ?? 0) >= LIMITS.fitForResearch).map((j) => j.companyId))]
     pool = ids.map((id, i) => ({ c: byId.get(id)!, hot: true, rank: i })).filter((x) => x.c)
     commutePool = [...new Set(fresh.map((j) => j.companyId))].map((id) => byId.get(id)).filter((c): c is s.Company => Boolean(c))
   } else {
     const scoped = opts.ids?.length ? new Set(opts.ids) : null
-    const live = jobs.filter((j) => (scoped ? scoped.has(j.id) : j.triage !== 'skipped' && j.sources.some((x) => x.open)))
+    const live = jobs.filter((j) => (scoped ? scoped.has(j.id) : j.triage !== 'skipped' && isOpen(j)))
     const hotIds = new Set([...live.filter((j) => j.triage === 'interested').map((j) => j.companyId), ...activeApp])
     const ids = [...new Set(live.map((j) => j.companyId).concat(scoped ? [] : [...activeApp]))]
     pool = ids.map((id) => ({ c: byId.get(id)!, hot: hotIds.has(id), rank: hotIds.has(id) ? 0 : 1 })).filter((x) => x.c).sort((a, b) => a.rank - b.rank)

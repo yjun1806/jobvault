@@ -7,6 +7,7 @@ import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
 import { normalizeUrl, sameTitle as sameJobTitle, similarTitles } from './normalize.ts'
 import { changedLabels, fingerprint } from './refresh.ts'
 import { removeFromInbox, inboxDetail } from './inbox.ts'
+import { isNew, isUp } from '../shared/jobState.ts'
 
 export class ValidationError extends Error {
   readonly issues: { path: string; message: string }[]
@@ -438,6 +439,19 @@ export function stepRun(root: string, id: string, step: { skill: string; status:
   })
 }
 
+// 진행 중인 실행의 updatedAt만 새로 한다(단계와 오류는 그대로). 서버가 띄운 실행이 조용해도 30분 멈춤으로 닫히지 않게 한다.
+// 실행이 없거나 이미 끝났으면 false
+export function touchRun(root: string, id: string, by: string): boolean {
+  return withLock(root, () => {
+    const path = abs(root, `runs/${validate(s.runId, id, '실행 id')}.json`)
+    if (!existsSync(path)) return false
+    const run = validate(s.run, readJson(path), `runs/${id}.json`)
+    if (run.status !== 'running') return false
+    writeJsonAtomic(path, validate(s.run, touch(run, by), '실행'))
+    return true
+  })
+}
+
 export function finishRun(root: string, id: string, status: s.Run['status'], errors: string[], by: string): void {
   withLock(root, () => {
     const path = abs(root, `runs/${validate(s.runId, id, '실행 id')}.json`)
@@ -692,7 +706,7 @@ export function applyCheck(root: string, id: string, check: { url: string; finge
     if (closedNow && !changed.includes('마감 여부')) changed.push('마감 여부')
     const sources = job.sources.map((x) => (x === src ? { ...x, checkedAt: t, fingerprint: check.fingerprint, open: check.open, lastSeenAt: check.open ? t : x.lastSeenAt, failures: 0 } : x))
     const deadline = check.deadline && (check.deadline.date !== job.deadline.date || check.deadline.rolling !== job.deadline.rolling) ? check.deadline : job.deadline
-    const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
+    const unseen = isUp(job)
     const change = changed.length === 0 ? job.change : { at: t, fields: unseen ? [...new Set([...job.change!.fields, ...changed])] : changed, rereadAt: null }
     writeJsonAtomic(path, validate(s.job, touch({ ...job, sources, deadline, change }, by), '공고'))
     return { id, changed, closedNow, first }
@@ -772,7 +786,7 @@ export function recordCheckFailure(root: string, id: string, url: string, by: st
       if (close) closedNow = true
       return { ...x, failures, checkedAt: t, open: close ? false : x.open }
     })
-    const unseen = job.change && (job.viewedAt === null || job.change.at > job.viewedAt)
+    const unseen = isUp(job)
     const change = closedNow ? { at: t, fields: unseen ? [...new Set([...job.change!.fields, '마감 여부'])] : ['마감 여부'], rereadAt: null } : job.change
     writeJsonAtomic(path, validate(s.job, touch({ ...job, sources, change }, by), '공고'))
     return { closedNow }
@@ -785,9 +799,7 @@ export function markAllViewed(root: string, by: string): number {
     let n = 0
     const t = nowIso()
     for (const job of loadJobs(root)) {
-      const isNew = job.triage === 'new' && job.viewedAt === null
-      const isUp = job.change !== null && (job.viewedAt === null || job.change.at > job.viewedAt)
-      if (!isNew && !isUp) continue
+      if (!isNew(job) && !isUp(job)) continue
       writeJsonAtomic(abs(root, `jobs/${job.id}.json`), validate(s.job, touch({ ...job, viewedAt: t }, by), '공고'))
       n++
     }

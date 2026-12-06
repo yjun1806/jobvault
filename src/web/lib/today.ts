@@ -1,5 +1,6 @@
 // 오늘 화면의 순수 계산: 하루 고정 공고 고르기, 지원할 공고(마감 순)
 import type { Application, Job } from './types.ts'
+import { isOpen } from '../../shared/jobState.ts'
 
 // 하루에 분류하려고 고르는 공고 수
 export const DAILY_PICKS = 10
@@ -9,8 +10,6 @@ export const PICKS_PREFIX = 'jobvault.todayPicks.'
 
 type PickJob = Pick<Job, 'id' | 'triage' | 'fit' | 'sources' | 'mergedInto'>
 
-const isOpen = (j: Pick<Job, 'sources'>) => j.sources.some((s) => s.open)
-
 // 분류 전이고 열린 공고를 적합도 높은 순으로 limit건(적합도 없음은 맨 뒤, 같으면 id 순)
 export function topUnsorted(jobs: readonly PickJob[], limit = DAILY_PICKS): string[] {
   return jobs
@@ -18,6 +17,11 @@ export function topUnsorted(jobs: readonly PickJob[], limit = DAILY_PICKS): stri
     .sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1) || a.id.localeCompare(b.id))
     .slice(0, limit)
     .map((j) => j.id)
+}
+
+// 오늘 새로 고를 수 있는 공고 수. 저장된 목록이 없거나 비었을 때 이 수가 늘면 다시 고른다
+export function pickPoolSize(jobs: readonly PickJob[]): number {
+  return jobs.filter((j) => j.mergedInto === null && j.triage === 'new' && isOpen(j)).length
 }
 
 // 저장된 목록이 있으면 그대로(지금 없는 공고만 뺀다). 분류한 공고도 남는다. 없으면 새로 고른다
@@ -74,7 +78,12 @@ export function isUrgent(deadline: string | null, daysLeft: (d: string) => numbe
   return n >= 0 && n <= URGENT_DAYS
 }
 
-// 지원하러 열 원문 주소: 열린 출처 중 첫 번째, 없으면 첫 출처
+// 지원하러 열 출처: 열린 출처 중 첫 번째, 없으면 첫 출처
+export function applySource<S extends { open: boolean }>(job: { sources: readonly S[] }): S | undefined {
+  return job.sources.find((s) => s.open) ?? job.sources[0]
+}
+
+// 지원하러 열 원문 주소
 export function applyUrl(job: Pick<Job, 'sources'>): string | null {
-  return (job.sources.find((s) => s.open) ?? job.sources[0])?.url ?? null
+  return applySource(job)?.url ?? null
 }

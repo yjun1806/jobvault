@@ -1,11 +1,13 @@
 // 공고 분류(관심, 보류, 제외)를 돕는 순수 계산. 화면 상태나 저장은 여기서 하지 않는다
 import type { Job } from './types.ts'
+import { FIT_LOW, isLowScore } from '../../shared/fit.ts'
+import { isNew } from '../../shared/jobState.ts'
 
 export type Triage = Job['triage']
 export type TriageFilter = 'new' | 'interested' | 'later' | 'skipped' | 'all'
 
-// 적합도가 이 점수보다 낮으면 목록 끝에 한 줄로 모은다
-export const LOW_FIT_BELOW = 50
+// 적합도가 이 점수보다 낮으면 목록 끝에 한 줄로 모은다. 배지의 「낮음」과 같은 기준이다
+export const LOW_FIT_BELOW = FIT_LOW
 // 들어온 지 이 일수가 넘도록 분류도 열람도 안 한 공고는 보류로 옮기자고 권한다
 export const STALE_DAYS = 14
 // 같은 이유로 제외한 공고가 이만큼 쌓이면 찾는 조건에 반영하자고 권한다
@@ -42,13 +44,13 @@ export function stepId(ids: readonly string[], id: string | null, delta: 1 | -1)
 }
 
 export function isLowFit(job: Pick<Job, 'fit'>): boolean {
-  return job.fit !== null && job.fit.score < LOW_FIT_BELOW
+  return job.fit !== null && isLowScore(job.fit.score)
 }
 
 // 분류도 열람도 안 한 채 STALE_DAYS를 넘긴 공고
 export function staleJobs<T extends Pick<Job, 'triage' | 'viewedAt' | 'createdAt'>>(jobs: readonly T[], now: number): T[] {
   const limit = now - STALE_DAYS * 24 * 60 * 60 * 1000
-  return jobs.filter((j) => j.triage === 'new' && j.viewedAt === null && Date.parse(j.createdAt) < limit)
+  return jobs.filter((j) => isNew(j) && Date.parse(j.createdAt) < limit)
 }
 
 export type AvoidSuggestion = { items: { key: string; text: string; label: string }[] }
@@ -61,6 +63,10 @@ type SuggestInput = {
 }
 
 const norm = (s: string) => s.trim().toLowerCase()
+
+// 「<기술> 위주 공고」 꼴의 피할 것에서 기술 이름만 뗀다. 다른 꼴이면 글 전체를 쓴다
+const STACK_SUFFIX = ' 위주 공고'
+const avoidedTech = (a: string) => (a.endsWith(STACK_SUFFIX) ? a.slice(0, -STACK_SUFFIX.length).trim() : a)
 
 // 제외 이유가 쌓이면 「피할 것」에 넣자는 제안을 만든다.
 // stack: 「기술 스택」으로 뺀 공고가 STACK_SKIPS_MIN건 이상일 때, 내 기술에 없고 STACK_TECH_MIN건 이상에 나온 기술
@@ -81,10 +87,10 @@ export function suggestAvoid({ jobs, skills, avoid, dismissed }: SuggestInput): 
       }
     }
     const picked = [...seen.entries()]
-      .filter(([t, v]) => v.n >= STACK_TECH_MIN && !mine.has(t) && !avoided.some((a) => a.includes(t)) && !dismissed.has(`stack:${t}`))
+      .filter(([t, v]) => v.n >= STACK_TECH_MIN && !mine.has(t) && !avoided.some((a) => avoidedTech(a) === t) && !dismissed.has(`stack:${t}`))
       .sort((a, b) => b[1].n - a[1].n || a[1].label.localeCompare(b[1].label))
       .slice(0, SUGGEST_TECH_MAX)
-    for (const [t, v] of picked) stack.push({ key: `stack:${t}`, text: `${v.label} 위주 공고`, label: v.label })
+    for (const [t, v] of picked) stack.push({ key: `stack:${t}`, text: `${v.label}${STACK_SUFFIX}`, label: v.label })
   }
 
   const presets = new Set<string>(SKIP_REASONS)

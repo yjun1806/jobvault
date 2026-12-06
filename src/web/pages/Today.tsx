@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Tray, BookmarkSimple, PaperPlaneTilt, CalendarCheck, Sparkle, MagnifyingGlass } from '@phosphor-icons/react'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { SourceTag } from '../components/SiteIcon.tsx'
@@ -9,12 +9,10 @@ import { useRunAgent } from '../components/Run.tsx'
 import { placeLine } from '../lib/access.ts'
 import { daysUntil, longToday, monthDay, relative, relativeIso, todayIso } from '../lib/format.ts'
 import { actorLabel, collectionLabel, josa, stageLabel, stageTone, triageLabel } from '../lib/labels.ts'
-import { api } from '../lib/api.ts'
-import { useSave, SaveStatus } from '../components/forms.tsx'
-import { RowTriage, SkipAsk, type PickFn } from '../components/JobTriage.tsx'
+import { SaveStatus } from '../components/forms.tsx'
+import { RowTriage, useTriage } from '../components/JobTriage.tsx'
 import { ApplyOriginalButton, AppliedAsk } from '../components/ApplyButtons.tsx'
-import { triagePatch } from '../lib/triage.ts'
-import { applyTargets, isUrgent, loadTodayPicks, DAILY_PICKS } from '../lib/today.ts'
+import { applyTargets, isUrgent, loadTodayPicks, pickPoolSize, DAILY_PICKS } from '../lib/today.ts'
 
 type Todo = { date: string; title: string; meta: string; tone: 'warning' | 'info' | 'neutral'; badge: string; link: string }
 
@@ -45,8 +43,9 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
 
   const dueThisWeek = todos.filter((t) => daysUntil(t.date) <= 7).length
 
-  // 오늘 고를 공고: 하루 동안 고정한다. 공고가 아직 안 읽힌 첫 화면에서는 저장하지 않는다
-  const pickIds = useMemo(() => loadTodayPicks(localStorage, today, jobs, DAILY_PICKS), [today, jobs.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 오늘 고를 공고: 하루 동안 고정한다. 고를 공고가 없어 저장하지 못한 동안에는 분류 전 공고가 늘 때마다 다시 고른다
+  const pool = pickPoolSize(jobs)
+  const pickIds = useMemo(() => loadTodayPicks(localStorage, today, jobs, DAILY_PICKS), [today, pool]) // eslint-disable-line react-hooks/exhaustive-deps
   const picks = pickIds.map((id) => state.jobs[id]).filter((j): j is NonNullable<typeof j> => j !== undefined)
   const picked = picks.filter((j) => j.triage !== 'new').length
 
@@ -55,18 +54,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const toConfirm = apps.filter((a) => a.stage === 'preparing' && !later.has(a.id))
 
-  const save = useSave()
-  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null } | null>(null)
-  const pick: PickFn = (job, v, rect) => {
-    const patch = triagePatch(job.triage, v)
-    if (patch.triage === 'skipped') setAsk({ id: job.id, rect })
-    void save.run(() => api.patchJob(job.id, patch), patch.triage === 'new' ? '분류를 풀었습니다' : `${triageLabel[patch.triage]}로 저장했습니다`)
-  }
-  const setReason = (reason: string) => {
-    const target = ask ? state.jobs[ask.id] : undefined
-    setAsk(null)
-    if (target?.triage === 'skipped') void save.run(() => api.patchJob(target.id, { skipReason: reason }), `제외 이유를 「${reason}」로 저장했습니다`)
-  }
+  const triage = useTriage()
 
   const applySection = targets.length > 0 ? (
     <Section title="지원할 공고">
@@ -164,7 +152,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
           <Section title={`오늘 고를 공고 ${picked}/${picks.length}`} actions={newJobs.length > 0 ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={href('jobs')}>공고에서 모두 보기</a> : undefined}>
             {picks.length === 0 ? <p className="app-muted">분류 전 공고가 없습니다.</p> : (
               <>
-                <SaveStatus state={save.state} />
+                <SaveStatus state={triage.save.state} />
                 <div className="app-tablebox">
                   <table className="ui-table">
                     <thead><tr><th scope="col">공고</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col"><span className="ui-sr-only">분류</span></th></tr></thead>
@@ -177,7 +165,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
                           <td className="app-rowact-cell">
                             <span className="app-pickcell">
                               {j.triage !== 'new' ? <Badge tone={j.triage === 'interested' ? 'info' : 'neutral'}>{triageLabel[j.triage]}</Badge> : null}
-                              <RowTriage job={j} onPick={pick} />
+                              <RowTriage job={j} onPick={triage.pick} />
                             </span>
                           </td>
                         </tr>
@@ -207,7 +195,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
                     <span className={`app-feed__icon${agent ? ' app-feed__icon--agent' : ''}`}><Sparkle size={14} aria-hidden /></span>
                     <div>
                       <div className="app-feed__text">{actorLabel(r.by)} {josa(collectionLabel[r.c] ?? '', '을', '를')} {r.created ? '더했습니다' : '고쳤습니다'}: {r.title}</div>
-                      <div className="app-feed__time">{isFresh ? relative(changes.find((c) => `${c.collection}/${c.id}` === `${r.c}/${r.id}`)?.at ?? Date.parse(r.at)) : relativeIso(r.at)}</div>
+                      <div className="app-feed__time">{isFresh ? <FreshAgo at={changes.find((c) => `${c.collection}/${c.id}` === `${r.c}/${r.id}`)?.at ?? Date.parse(r.at)} /> : relativeIso(r.at)}</div>
                     </div>
                   </li>
                 )
@@ -228,9 +216,19 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
           ) : null}
         </div>
       </div>
-      {ask ? <SkipAsk rect={ask.rect} onReason={setReason} onClose={() => setAsk(null)} /> : null}
+      {triage.askNode}
     </>
   )
+}
+
+// 방금 바뀐 것의 시간은 이 칸만 5초마다 다시 그려 「방금」에서 「N초 전」으로 넘어가게 한다
+function FreshAgo({ at }: { at: number }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(t)
+  }, [])
+  return <>{relative(at, now)}</>
 }
 
 function Pulse({ icon, label, num, sub }: { icon: React.ReactNode; label: string; num: number; sub: string }) {

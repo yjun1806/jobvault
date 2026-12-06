@@ -6,12 +6,13 @@ import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
 import brandMark from '../favicon.svg'
 import type { VaultState } from '../lib/types.ts'
+import { isNew } from '../../shared/jobState.ts'
 
 // count: 새로 볼 것(강조 배지). total: 들어 있는 수(옅은 숫자)
 type NavItem = { page: string; label: string; icon: Icon; count?: number; total?: number; group: 1 | 2 }
 
 export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
-  const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new' && j.viewedAt === null).length : 0
+  const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && isNew(j)).length : 0
   const apps = state ? Object.keys(state.applications).length : 0
   const resumes = state ? Object.keys(state.resumes).length : 0
   const companies = state ? Object.keys(state.companies).length : 0

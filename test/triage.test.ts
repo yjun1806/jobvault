@@ -4,6 +4,25 @@ import { neighborId, passesFilter, staleJobs, stepId, suggestAvoid, triagePatch 
 const skipped = (reason: string | null, stack: string[]) => ({ triage: 'skipped' as const, skipReason: reason, stack })
 const base = { skills: ['React', 'TypeScript'], avoid: [] as string[], dismissed: new Set<string>() }
 
+describe('suggestAvoid: 피할 것과 기술 이름 견주기', () => {
+  const three = (stack: string[]) => [skipped('기술 스택', stack), skipped('기술 스택', stack), skipped('기술 스택', stack)]
+
+  it('JavaScript가 피할 것에 있어도 Java 제안은 나온다', () => {
+    const out = suggestAvoid({ ...base, jobs: three(['Java', 'Spring']), avoid: ['JavaScript 위주 공고'] }).stack
+    expect(out.map((i) => i.label)).toEqual(['Java', 'Spring'])
+  })
+
+  it('MongoDB가 피할 것에 있어도 go 제안은 나온다', () => {
+    const out = suggestAvoid({ ...base, jobs: three(['go']), avoid: ['MongoDB 위주 공고'] }).stack
+    expect(out.map((i) => i.label)).toEqual(['go'])
+  })
+
+  it('같은 기술이 피할 것에 있으면 대소문자와 「위주 공고」 유무와 상관없이 뺀다', () => {
+    expect(suggestAvoid({ ...base, jobs: three(['Java']), avoid: ['java 위주 공고'] }).stack).toEqual([])
+    expect(suggestAvoid({ ...base, jobs: three(['Java']), avoid: ['Java'] }).stack).toEqual([])
+  })
+})
+
 describe('suggestAvoid: 기술 스택', () => {
   it('기술 스택으로 뺀 공고가 3건 미만이면 제안하지 않는다', () => {
     const jobs = [skipped('기술 스택', ['Java', 'Spring']), skipped('기술 스택', ['Java', 'Spring'])]

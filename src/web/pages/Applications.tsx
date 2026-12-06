@@ -107,7 +107,7 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
                   {lane.map((a) => {
                     const t = tag(a)
                     return (
-                      <a className={`app-card${fresh(`applications/${a.id}`) || dragging === a.id ? ' app-card--lifted' : ''}`} key={a.id} href={href('applications', a.id)}
+                      <a className={`app-card${dragging === a.id ? ' app-card--lifted' : fresh(`applications/${a.id}`) ? ' app-card--fresh' : ''}`} key={a.id} href={href('applications', a.id)}
                         draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', a.id); setDragging(a.id) }} onDragEnd={() => { setDragging(null); setOver(null) }}>
                         <span className="app-card__co">{coName(a.companyId)}</span>
                         <span className="app-card__title">{a.title}</span>
