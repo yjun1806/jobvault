@@ -169,7 +169,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
         </td>
         <td className="app-wide-only">{experienceText(j.experience)}</td>
         <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
-        <td className="app-wide-only"><CompanyVerdicts c={state.companies[j.companyId]} /></td>
+        <td className="app-wide-only" onClick={(e) => e.stopPropagation()}><CompanyVerdicts c={state.companies[j.companyId]} /></td>
         <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
         <td><Fit score={j.fit?.score} /></td>
         <td className="app-hide-narrow app-rowact-cell"><RowTriage job={j} onPick={pick} /></td>
@@ -420,9 +420,18 @@ function DuplicateAlert({ pairs, coName }: { pairs: (readonly [Job, Job])[]; coN
   )
 }
 
-// 목록 줄의 회사 판단: 평판과 성장성. 마우스를 올리면 판단 근거가 보인다
+// 목록 줄의 회사 칸: 회사 이름과 평판, 성장성. 누르면 회사 상세가 공고 목록 위에 열린다. 판단에 마우스를 올리면 근거가 보인다
 function CompanyVerdicts({ c }: { c: VaultState['companies'][string] | undefined }) {
   if (!c) return <span className="app-muted">—</span>
+  return (
+    <PeekLink className="app-colink" item={{ kind: 'company', id: c.id }} href={href('companies', c.id)}>
+      <span className="app-colink__name">{c.name}</span>
+      <VerdictLines c={c} />
+    </PeekLink>
+  )
+}
+
+function VerdictLines({ c }: { c: VaultState['companies'][string] }) {
   const rows = [['평판', c.verdicts.reputation, 'reputation'], ['성장', c.verdicts.growth, 'growth']] as const
   if (rows.every(([, v]) => v.value === 'unknown')) return <span className="app-muted">{c.researchedAt ? '정보 없음' : '조사 전'}</span>
   return (
