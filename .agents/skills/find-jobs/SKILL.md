@@ -14,7 +14,7 @@ jobvault:
 이 조사는 기계 단계와 에이전트 단계로 나뉜다. 사이트 목록과 공고 상세를 읽는 일은 스크립트가 에이전트 없이 하고(ego lite), 에이전트는 판단만 한다.
 
 ```
-(필요할 때) 검색 인자 정하기 → 기계: 사이트 읽기 → 에이전트: 공고 고르기, 적합도 → 회사 조사 → 출퇴근
+(필요할 때) 검색 인자 정하기 → 기계: 사이트 읽기(실행당 30건) → 에이전트: 공고 고르기, 적합도 → 회사 조사 → 기계: 출퇴근
    에이전트                      scripts/research.ts     jv todo 로 할 일을 본다
 ```
 
@@ -28,10 +28,12 @@ jobvault:
 2. 실행을 연다: `pnpm -s jv run start --task find-jobs --agent <claude-code|codex> --mode interactive`. 이미 진행 중인 실행이 있다고 거절되면 사용자에게 알리고 멈춘다.
 3. `pnpm -s jv todo find-jobs --run <id>`를 본다. `queryNeeded`가 있으면 「검색 인자 정하기」를 한다.
 4. 기계 단계: `node scripts/research.ts find-jobs --run <id>`. 오래 걸린다(사이트마다 몇 분). 결과의 `queryNeeded`가 남았으면 3으로 돌아간다.
+   - 실행 한 번에 새로 조사하는 공고는 `data/settings.json`의 `search.limitPerRun`(기본 30)건이다. 대기열에 남은 공고가 먼저 이 몫을 쓰고, 남은 몫을 켠 사이트가 나눠 동시에 읽는다.
    - 사용자가 사이트를 말했으면(「원티드에서만」) 그 소스만: `node scripts/collect.ts --skill source-wanted --run <id> --limit 30`.
 5. 「에이전트 단계」를 한다.
-6. `pnpm -s check` 통과 → `pnpm -s jv run finish <id>`.
-7. 보고: 사이트별로 읽은 수와 더한 수, 적합도 상위 3건, 중복 후보, 실패한 곳과 이유.
+6. 출퇴근: `jv todo find-jobs --run <id>`의 `commute`가 남았으면 `node scripts/commute.ts --run <id> --ids <회사 id들을 쉼표로>`.
+7. `pnpm -s check` 통과 → `pnpm -s jv run finish <id>`.
+8. 보고: 사이트별로 읽은 수와 더한 수, 적합도 상위 3건, 중복 후보, 실패한 곳과 이유.
 
 ## 검색 인자 정하기
 
@@ -62,11 +64,11 @@ jobvault:
 
 ### 3. 회사 조사(`companies`)
 
-`jv todo`를 다시 본다. 적합도가 매겨진 뒤라 새 공고 회사 중 적합도 상위 10곳이 나온다. 회사와 소스 쌍마다 `research-company` 스킬의 순서를 따른다.
+`jv todo`를 다시 본다. 적합도가 매겨진 뒤라 새 공고 중 적합도 55 이상(따져 볼 만함)인 공고의 회사만 나온다. 회사를 조사할 때는 공고 파일과 대기열에 이미 있는 회사 정보(복지, 주소, 태그)를 먼저 쓰고, 같은 공고 페이지를 다시 열지 않는다. 회사와 소스 쌍마다 `research-company` 스킬의 순서를 따른다.
 
-### 4. 출퇴근(`commute`)
+### 4. 출퇴근
 
-`commute` 스킬로 잰다.
+에이전트가 재지 않는다. 버튼 실행이면 에이전트가 끝난 뒤 서버가 `scripts/commute.ts`로 잰다(세 곳씩 함께, 한도를 넘으면 적합도에 감점을 넣는다).
 
 ### 수집 스크립트가 없는 소스(`manualSources`)
 

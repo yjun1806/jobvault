@@ -64,7 +64,8 @@ export const run = z.strictObject({
 // 공고 찾기 설정(화면의 공고 찾기 창에서 고른 값이 다음 실행의 기본값이 된다)
 export const searchSettings = z.strictObject({
   sort: z.enum(['latest', 'popular']),
-  limitPerSite: z.int().min(5).max(50),
+  limitPerSite: z.int().min(5).max(50), // 사이트 하나에서 새로 읽을 공고 수의 상한
+  limitPerRun: z.int().min(5).max(100).default(30), // 실행 한 번에 새로 조사할 공고 수(대기열에 남은 것 포함). 켠 사이트가 나눠 갖는다
 })
 
 export const settings = z.strictObject({
@@ -73,7 +74,7 @@ export const settings = z.strictObject({
   browser: z.enum(['ego-lite', 'agent-default']),
   mapSite: z.enum(['naver', 'kakao']),
   theme: z.enum(['system', 'light', 'dark']),
-  search: searchSettings.default({ sort: 'latest', limitPerSite: 30 }),
+  search: searchSettings.default({ sort: 'latest', limitPerSite: 30, limitPerRun: 30 }),
 })
 
 export const vaultMarker = z.strictObject({

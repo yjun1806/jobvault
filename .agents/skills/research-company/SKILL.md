@@ -21,6 +21,7 @@ jobvault:
 1. **로그인 확인**: 소스의 `needs`에 `login`이 있으면 먼저 `node .agents/skills/<소스>/scripts/login-check.ts`.
    - `login_required`면 대화일 때는 사용자에게 「ego lite에서 ○○에 로그인해 주세요」라고 하고 기다린다. 버튼 실행이면 `pnpm -s jv company research <회사 id> --skill <소스> --status login-required`를 남기고 넘어간다.
 2. 그 소스 스킬(`company-public`, `company-jobplanet`, `company-blind`)을 따른다. 스킬은 읽은 내용을 메모로 돌려준다.
+   - 먼저 이 회사 공고 파일(`data/jobs/`)과 대기열(`data/inbox/`)에 있는 것(복지, 근무지 주소, 기업 태그, 회사 소개)을 쓴다. 같은 공고 페이지를 다시 열지 않는다.
 3. **소스 기록 남기기**: 읽은 것의 요약을 그 소스의 기록으로 남긴다. 다른 소스의 기록은 그대로 남는다.
    ```bash
    pnpm -s jv company research <회사 id> --skill company-blind --status ok --note "평점 3.4(리뷰 120개). 최근 1년 야근 언급 늘어남. 성장성 긍정."

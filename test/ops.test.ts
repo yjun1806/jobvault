@@ -202,3 +202,24 @@ describe('UP 표시의 첫 기준', () => {
     expect(res.changed).toEqual(['주요 업무'])
   })
 })
+
+describe('한 번에 30건', () => {
+  it('공고 찾기는 대기열을 실행당 상한(기본 30)건까지만 판단하고, 회사 조사는 적합도 55 이상 공고의 회사만 한다', async () => {
+    const { computeTodo } = await import('../src/core/todo.ts')
+    const { writeInbox } = await import('../src/core/inbox.ts')
+    for (let i = 1; i <= 35; i++) {
+      writeInbox(root, `source-wanted-${1000 + i}.json`, { skill: 'source-wanted', site: '원티드', collectedAt: '2026-12-05T10:00:00+09:00', listItem: { url: `https://www.wanted.co.kr/wd/${1000 + i}`, title: `공고 ${i}` }, detail: {} })
+    }
+    expect(computeTodo(root, process.cwd(), 'find-jobs').judge).toHaveLength(30)
+
+    ops.setSourceEnabled(root, 'company-public', true, by)
+    const { id: runId } = ops.startRun(root, { task: 'find-jobs', mode: 'button', agent: 'claude-code', skills: [] }, by)
+    ops.addJob(root, { ...wanted(1), companyId: 'hi-co', companyName: '높은회사', runId }, by)
+    ops.addJob(root, { ...wanted(2, '다른 직무'), companyId: 'lo-co', companyName: '낮은회사', runId }, by)
+    ops.setJob(root, 'J-0001', { fit: { score: 70, reasons: ['맞음'], gaps: [], scoredAt: '2026-12-05T10:00:00+09:00' } }, by)
+    ops.setJob(root, 'J-0002', { fit: { score: 40, reasons: ['안 맞음'], gaps: [], scoredAt: '2026-12-05T10:00:00+09:00' } }, by)
+    const ids = new Set(computeTodo(root, process.cwd(), 'find-jobs', { runId }).companies.map((c) => c.id))
+    expect(ids.has('hi-co')).toBe(true)
+    expect(ids.has('lo-co')).toBe(false)
+  })
+})

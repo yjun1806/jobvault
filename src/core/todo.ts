@@ -15,7 +15,8 @@ import { refreshTargets } from './refreshTargets.ts'
 export type Task = 'find-jobs' | 'update-jobs'
 
 // 한 실행에서 하는 양. 실제 속도와 사용량을 보고 바꾼다
-export const LIMITS = { companiesPerSource: 15, newJobCompanies: 10, commute: 30, reread: 20, refreshJobs: 80 }
+// 공고 찾기의 공고 수 상한은 data/settings.json search.limitPerRun(기본 30)이 정한다
+export const LIMITS = { companiesPerSource: 15, commute: 30, reread: 20, refreshJobs: 80, fitForResearch: 55 }
 const DAY = 24 * 60 * 60 * 1000
 
 export type CompanyTodo = { id: string; name: string; skill: string; reason: 'missing' | 'stale' | 'retry' }
@@ -78,7 +79,9 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
     ? sourceSkills.filter((x) => hasScript(x, 'list.ts') && conf?.skills[x.name]?.query?.prefsKey !== key).map((x) => x.name)
     : []
   const manualSources = task === 'find-jobs' ? sourceSkills.filter((x) => !hasScript(x, 'list.ts')).map((x) => x.name) : []
-  const judge = listInbox(root)
+  // 대기열은 오래된 것부터 실행당 상한만큼만 판단한다. 남은 것은 다음 실행이 먼저 처리한다
+  const perRun = readOpt<z.infer<typeof s.settings>>(root, 'settings.json', s.settings)?.search.limitPerRun ?? 30
+  const judge = task === 'find-jobs' ? listInbox(root).slice(0, perRun) : listInbox(root)
 
   const jobs = loadJobs(root).filter((j) => j.mergedInto === null)
   const apps = existsSync(join(root, 'applications'))
@@ -100,17 +103,20 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   const companies = loadCompanies(root)
   const byId = new Map(companies.map((c) => [c.id, c]))
   let pool: { c: s.Company; hot: boolean; rank: number }[]
+  let commutePool: s.Company[]
   if (task === 'find-jobs') {
-    // 이번 실행에서 새로 더한 공고의 회사 중 적합도 상위
+    // 이번 실행에서 새로 더한 공고의 회사. 회사 조사는 적합도가 「따져 볼 만함」(55) 이상인 공고의 회사만, 출퇴근은 모두
     const fresh = jobs.filter((j) => opts.runId && j.runId === opts.runId).sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1))
-    const ids = [...new Set(fresh.map((j) => j.companyId))].slice(0, LIMITS.newJobCompanies)
+    const ids = [...new Set(fresh.filter((j) => (j.fit?.score ?? 0) >= LIMITS.fitForResearch).map((j) => j.companyId))]
     pool = ids.map((id, i) => ({ c: byId.get(id)!, hot: true, rank: i })).filter((x) => x.c)
+    commutePool = [...new Set(fresh.map((j) => j.companyId))].map((id) => byId.get(id)).filter((c): c is s.Company => Boolean(c))
   } else {
     const scoped = opts.ids?.length ? new Set(opts.ids) : null
     const live = jobs.filter((j) => (scoped ? scoped.has(j.id) : j.triage !== 'skipped' && j.sources.some((x) => x.open)))
     const hotIds = new Set([...live.filter((j) => j.triage === 'interested').map((j) => j.companyId), ...activeApp])
     const ids = [...new Set(live.map((j) => j.companyId).concat(scoped ? [] : [...activeApp]))]
     pool = ids.map((id) => ({ c: byId.get(id)!, hot: hotIds.has(id), rank: hotIds.has(id) ? 0 : 1 })).filter((x) => x.c).sort((a, b) => a.rank - b.rank)
+    commutePool = pool.map((p) => p.c)
   }
   const todoCompanies: CompanyTodo[] = []
   const companiesLeft: Record<string, number> = {}
@@ -124,10 +130,11 @@ export function computeTodo(root: string, repoRoot: string, task: Task, opts: { 
   // 출퇴근: 출발지가 있고, 주소는 있는데 시간이 없는 회사
   const prefs = readOpt<z.infer<typeof s.preferences>>(root, 'profile/preferences.json', s.preferences)
   const commute = prefs?.commute.from
-    ? pool.map((p) => p.c).filter((c) => c.address.text && (!c.commute || c.commute.from !== prefs.commute.from)).slice(0, LIMITS.commute).map((c) => ({ id: c.id, name: c.name, address: c.address.text! }))
+    ? commutePool.filter((c) => c.address.text && (!c.commute || c.commute.from !== prefs.commute.from)).slice(0, LIMITS.commute).map((c) => ({ id: c.id, name: c.name, address: c.address.text! }))
     : []
 
-  const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length + commute.length > 0
+  // 출퇴근은 에이전트가 아니라 기계 단계(scripts/commute.ts)가 잰다
+  const agentNeeded = queryNeeded.length + manualSources.length + judge.length + reread.length + todoCompanies.length > 0
   const rt = task === 'update-jobs' ? refreshTargets(root, opts.ids ?? null, now) : null
   const refresh = rt ? { sources: rt.targets.length, jobs: new Set(rt.targets.map((t) => t.job.id)).size, left: rt.left } : null
   return { task, queryNeeded, manualSources, judge, reread, companies: todoCompanies, companiesLeft, commute, agentNeeded, refresh }

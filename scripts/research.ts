@@ -4,20 +4,23 @@
 //   node scripts/research.ts update-jobs --run RUN-… [--ids J-0001,J-0002]
 //                                                    내 공고를 다시 읽는다(scripts/refresh.ts)
 //
-// 정렬과 사이트당 새 공고 수는 data/settings.json 의 search 를 따른다(조사 설정 화면에서 고른다).
+// 정렬과 새 공고 수는 data/settings.json 의 search 를 따른다(조사 설정 화면에서 고른다).
+// 실행 한 번에 새로 조사하는 공고는 limitPerRun(기본 30)건이다. 대기열에 남은 공고를 먼저 세고, 남은 몫을 켠 사이트가 똑같이 나눈다.
+// 사이트들은 동시에 읽는다.
 // 검색 인자가 없거나 찾는 조건이 바뀐 소스는 건너뛰고 결과의 queryNeeded 에 적는다. 에이전트가 jv source query 로 정한 뒤 다시 돌린다.
 // 수집 스크립트가 없는 소스(리멤버 등)는 manual 에 적는다. 에이전트가 스킬 문서대로 직접 읽는다.
 //
 // 결과(표준 출력 한 줄 JSON):
 //   find-jobs:   {"ok":true,"task":"find-jobs","collected":[{"skill":"source-wanted","read":8,"listed":50,"failed":0}],"queryNeeded":[],"manual":["source-remember"],"failed":[…]}
 //   update-jobs: {"ok":true,"task":"update-jobs","refresh":{…scripts/refresh.ts 결과…}}
-import { spawnSync } from 'node:child_process'
+import { spawnSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { dataRoot, abs } from '../src/core/store.ts'
 import { listSkills } from '../src/core/skills.ts'
 import { currentPrefsKey } from '../src/core/prefsKey.ts'
+import { listInbox } from '../src/core/inbox.ts'
 
 const ROOT = process.cwd()
 const task = process.argv[2]
@@ -48,9 +51,10 @@ if (task === 'update-jobs') {
 // find-jobs
 const read = <T>(rel: string): T | null => (existsSync(abs(root, rel)) ? (JSON.parse(readFileSync(abs(root, rel), 'utf8')) as T) : null)
 const sources = read<{ skills?: Record<string, { enabled?: boolean; query?: { prefsKey: string } | null }> }>('sources.json')
-const settings = read<{ search?: { sort?: string; limitPerSite?: number } }>('settings.json')
+const settings = read<{ search?: { sort?: string; limitPerSite?: number; limitPerRun?: number } }>('settings.json')
 const sort = settings?.search?.sort === 'popular' ? 'popular' : 'latest'
-const limit = String(settings?.search?.limitPerSite ?? 30)
+const perSite = settings?.search?.limitPerSite ?? 30
+const perRun = settings?.search?.limitPerRun ?? 30
 const key = currentPrefsKey(root)
 
 const enabled = listSkills(ROOT).filter((x) => x.kind === 'source' && sources?.skills?.[x.name]?.enabled)
@@ -58,11 +62,34 @@ const collected: { skill: string; read: number; listed: number; failed: number }
 const queryNeeded: string[] = []
 const manual: string[] = []
 const failed: { skill: string; message: string }[] = []
-for (const sk of enabled) {
-  if (!existsSync(join(sk.dir, 'scripts', 'list.ts'))) { manual.push(sk.name); continue }
-  if (sources?.skills?.[sk.name]?.query?.prefsKey !== key) { queryNeeded.push(sk.name); continue }
-  const res = runScript(join(ROOT, 'scripts', 'collect.ts'), ['--skill', sk.name, ...runArgs, '--limit', limit, '--sort', sort], 40 * 60_000)
-  if (res.ok === false) failed.push({ skill: sk.name, message: String(res.message ?? res.step ?? '수집 실패') })
-  else collected.push({ skill: sk.name, read: Number(res.read ?? 0), listed: Number(res.listed ?? 0), failed: Array.isArray(res.failed) ? res.failed.length : 0 })
+const runnable = enabled.filter((sk) => {
+  if (!existsSync(join(sk.dir, 'scripts', 'list.ts'))) { manual.push(sk.name); return false }
+  if (sources?.skills?.[sk.name]?.query?.prefsKey !== key) { queryNeeded.push(sk.name); return false }
+  return true
+})
+// 대기열에 남은 공고도 이번 실행 몫에 든다
+const queued = listInbox(root).length
+const room = Math.max(0, perRun - queued)
+if (room === 0) process.stderr.write(`collect  대기열에 공고 ${queued}건이 남아 있어 이번에는 사이트를 읽지 않고 그것부터 판단합니다\n`)
+const share = runnable.length ? Math.min(perSite, Math.ceil(room / runnable.length)) : 0
+
+// 진행 줄(표준 오류)은 흘려보내고 결과(표준 출력 마지막 JSON 줄)만 모은다
+const runAsync = (file: string, args: string[], timeoutMs: number) => new Promise<Record<string, unknown>>((resolve) => {
+  const child = spawn(process.execPath, [file, ...args], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] })
+  let out = ''
+  const kill = setTimeout(() => child.kill(), timeoutMs)
+  child.stdout.on('data', (d: Buffer) => { out += d.toString() })
+  child.on('close', (code) => {
+    clearTimeout(kill)
+    const last = out.trim().split('\n').filter((l) => l.startsWith('{')).pop() ?? ''
+    try { resolve(JSON.parse(last) as Record<string, unknown>) } catch { resolve({ ok: false, message: `결과를 읽지 못했습니다(종료 코드 ${code})` }) }
+  })
+})
+if (share > 0) {
+  const results = await Promise.all(runnable.map(async (sk) => ({ sk, res: await runAsync(join(ROOT, 'scripts', 'collect.ts'), ['--skill', sk.name, ...runArgs, '--limit', String(share), '--sort', sort], 40 * 60_000) })))
+  for (const { sk, res } of results) {
+    if (res.ok === false) failed.push({ skill: sk.name, message: String(res.message ?? res.step ?? '수집 실패') })
+    else collected.push({ skill: sk.name, read: Number(res.read ?? 0), listed: Number(res.listed ?? 0), failed: Array.isArray(res.failed) ? res.failed.length : 0 })
+  }
 }
-console.log(JSON.stringify({ ok: true, task, collected, queryNeeded, manual, failed }))
+console.log(JSON.stringify({ ok: true, task, perRun, queued, collected, queryNeeded, manual, failed }))

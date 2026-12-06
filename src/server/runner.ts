@@ -423,7 +423,7 @@ export function startResearch(opts: { root: string; repoRoot: string; agent: Age
       buf += d.toString()
       const lines = buf.split('\n')
       buf = lines.pop() ?? ''
-      for (const l of lines) if (l.trim()) note(l.replace(/^(collect|refresh)\s+/, ''))
+      for (const l of lines) if (l.trim()) note(l.replace(/^(collect|refresh|commute)\s+/, ''))
     })
     child.on('close', (code) => { entry.child = null; code === 0 || entry.stopped ? resolve() : reject(new Error(`기계 단계가 종료 코드 ${code}로 끝났습니다`)) })
     child.on('error', (e) => { entry.child = null; reject(e) })
@@ -465,10 +465,16 @@ export function startResearch(opts: { root: string; repoRoot: string; agent: Age
       }
       const left = todo()
       if (left.agentNeeded) {
-        note(`에이전트가 할 일: 공고 고르기 ${left.judge.length}건, 다시 읽기 ${left.reread.length}건, 회사 조사 ${left.companies.length}건, 출퇴근 ${left.commute.length}곳`)
+        note(`에이전트가 할 일: 공고 고르기 ${left.judge.length}건, 다시 읽기 ${left.reread.length}건, 회사 조사 ${left.companies.length}건`)
         await agentStage(workPrompt(id, opts.task, opts.root, skip))
       } else {
         note('에이전트가 할 일이 없어 에이전트를 띄우지 않았습니다')
+      }
+      // 출퇴근은 에이전트가 아니라 기계 단계가 잰다(새 공고의 회사, 회사 조사로 주소가 새로 생긴 회사)
+      const commute = todo().commute
+      if (commute.length > 0) {
+        note(`출퇴근을 잽니다: ${commute.length}곳`)
+        await machine([join(opts.repoRoot, 'scripts', 'commute.ts'), '--run', id, '--ids', commute.map((c) => c.id).join(',')])
       }
       const after = todo()
       const leftover = after.judge.length > 0 ? [`판단하지 못한 공고 ${after.judge.length}건이 대기열에 남았습니다. 다음 실행이 먼저 처리합니다.`] : []

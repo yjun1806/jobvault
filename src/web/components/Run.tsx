@@ -325,7 +325,7 @@ export function BrowserCheck({ info, onRecheck }: { info: BrowserInfo | null; on
 // 실행 전에 무엇을 얼마나 하는지 보인다
 function RunPreview({ req, state, todo }: { req: Request; state: VaultState; todo: Todo | null }) {
   const enabled = Object.entries(state.singles.sources?.skills ?? {}).filter(([, v]) => v.enabled).map(([k]) => k)
-  const search = state.singles.settings?.search ?? { sort: 'latest', limitPerSite: 30 }
+  const search = state.singles.settings?.search ?? { sort: 'latest', limitPerSite: 30, limitPerRun: 30 }
   const careers = (state.singles.watchlist?.companies ?? []).filter((c) => c.enabled && c.careersUrl).length
   const label = (name: string) => name.replace(/^(source|company)-/, '')
   if (req.task === 'find-jobs') {
@@ -335,7 +335,7 @@ function RunPreview({ req, state, todo }: { req: Request; state: VaultState; tod
       <div className="app-preview">
         {jobSources.length === 0 && !careerOn
           ? <p>켠 공고 소스가 없습니다. <a className="app-link-text" href="#/sources">조사 설정</a>에서 먼저 켜 주세요.</p>
-          : <p>공고 소스 {jobSources.length}곳{careerOn ? `, 회사 채용 사이트 ${careers}곳` : ''}. {search.sort === 'popular' ? '인기순' : '최신순'}, 사이트마다 새 공고 {search.limitPerSite}건까지.</p>}
+          : <p>공고 소스 {jobSources.length}곳{careerOn ? `, 회사 채용 사이트 ${careers}곳` : ''}. {search.sort === 'popular' ? '인기순' : '최신순'}, 새 공고 {search.limitPerRun}건까지(켠 사이트가 나눠 읽습니다).</p>}
         {todo && todo.queryNeeded.length > 0 ? <p className="app-muted">처음이거나 찾는 조건이 바뀌어서, 에이전트가 먼저 {todo.queryNeeded.map(label).join(', ')}의 검색 조건을 정합니다.</p> : null}
         {todo && todo.judge.length > 0 ? <p className="app-muted">지난번에 읽어 두고 고르지 못한 공고 {todo.judge.length}건도 이번에 고릅니다.</p> : null}
       </div>

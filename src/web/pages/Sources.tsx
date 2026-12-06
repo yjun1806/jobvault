@@ -52,10 +52,10 @@ export function Sources({ state }: { state: VaultState }) {
   )
 }
 
-// 정렬과 사이트마다 새 공고 수. 대화로 시킬 때도 같은 값을 쓰도록 설정 파일에 둔다
+// 정렬과 한 번에 조사할 공고 수. 대화로 시킬 때도 같은 값을 쓰도록 설정 파일에 둔다
 function SearchOptions({ state }: { state: VaultState }) {
   const cur = state.singles.settings
-  const search = cur?.search ?? { sort: 'latest' as const, limitPerSite: 30 }
+  const search = cur?.search ?? { sort: 'latest' as const, limitPerSite: 30, limitPerRun: 30 }
   const save = useSave()
   const put = (next: Partial<typeof search>) => void save.run(() => api.putSingle('settings', {
     defaultAgent: cur?.defaultAgent ?? null, browser: cur?.browser ?? 'ego-lite', mapSite: cur?.mapSite ?? 'naver', theme: cur?.theme ?? 'system',
@@ -65,8 +65,8 @@ function SearchOptions({ state }: { state: VaultState }) {
     <div className="app-searchopts">
       <Segmented size="sm" label="정렬" value={search.sort} onChange={(sort) => put({ sort })} options={[['latest', '최신순'], ['popular', '인기순']]} />
       <label className="app-searchopts__limit">
-        <span>사이트마다 새 공고</span>
-        <select className="ui-select ui-select--sm" value={search.limitPerSite} onChange={(e) => put({ limitPerSite: Number(e.target.value) })}>
+        <span>한 번에 조사할 공고</span>
+        <select className="ui-select ui-select--sm" value={search.limitPerRun} onChange={(e) => put({ limitPerRun: Number(e.target.value) })}>
           {[10, 20, 30, 50].map((n) => <option key={n} value={n}>{n}건</option>)}
         </select>
       </label>

@@ -59,7 +59,8 @@
     "search": {
       "default": {
         "sort": "latest",
-        "limitPerSite": 30
+        "limitPerSite": 30,
+        "limitPerRun": 30
       },
       "type": "object",
       "properties": {
@@ -74,6 +75,12 @@
           "type": "integer",
           "minimum": 5,
           "maximum": 50
+        },
+        "limitPerRun": {
+          "default": 30,
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 100
         }
       },
       "required": [

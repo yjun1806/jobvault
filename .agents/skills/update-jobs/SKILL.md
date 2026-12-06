@@ -12,7 +12,7 @@ jobvault:
 먼저 `jobvault-data` 스킬을 읽는다. 데이터는 `pnpm -s jv`로만 쓴다.
 
 ```
-기계: 공고 다시 확인(마감, 마감일, 바뀐 칸) → 에이전트: 바뀐 공고 다시 읽기 → 회사 소스 빈자리 → 출퇴근
+기계: 공고 다시 확인(마감, 마감일, 바뀐 칸)과 출퇴근 → 에이전트: 바뀐 공고 다시 읽기 → 회사 소스 빈자리 → 기계: 남은 출퇴근
 scripts/research.ts update-jobs              jv todo update-jobs 로 할 일을 본다. 할 일이 없으면 에이전트 단계는 없다
 ```
 
@@ -52,7 +52,7 @@ echo '{"duties":["…"],"hiring":{"steps":["서류 전형","코딩 테스트","�
 
 ### 3. 출퇴근(`commute`)
 
-기계 단계(`scripts/commute.ts`)가 이미 쟀다. `jv todo`에 남은 회사(길찾기 실패 등)만 `commute` 스킬로 잰다.
+에이전트가 재지 않는다. 기계 단계(`scripts/commute.ts`)가 앞에서 쟀고, 회사 조사로 주소가 새로 생긴 회사는 버튼 실행이면 서버가 에이전트 뒤에 다시 잰다. 대화 실행이면 끝에 `jv todo update-jobs`의 `commute`가 남았을 때 `node scripts/commute.ts --run <id> --ids <회사 id들>`를 돌린다.
 
 ## 지키는 것
 
