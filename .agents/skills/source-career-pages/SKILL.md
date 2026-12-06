@@ -63,12 +63,13 @@ node .agents/skills/source-career-pages/scripts/career-list.ts --url "<careersUr
 | 그리팅 | `<회사>.career.greetinghr.com` | ego lite로 연 목록 화면. 첫 화면이 회사 소개면 「Jobs」 메뉴(`/ko/recruiting`)를 따라간다. 공고 링크는 `/o/<숫자>`이고 숫자가 `postingId`다. 메타는 구분, 부문, 직군, 경력, 고용 형태, 근무지, 마감 순이다 | 화면에 보이는 순서(최신순 보장 없음) |
 | 그린하우스 | `job-boards.greenhouse.io/<회사>` | 그린하우스가 공개한 공고 API `boards-api.greenhouse.io/v1/boards/<회사>/jobs`. 화면은 50건씩 나뉘어 보이지만 API는 한 번에 다 준다. 메타는 근무지다 | `updatedAt` 최신순 |
 | 레버 | `jobs.lever.co/<회사>` | 레버가 공개한 공고 API `api.lever.co/v0/postings/<회사>?mode=json`. 메타는 팀, 고용 형태, 근무지, 근무 방식(onsite, hybrid, remote)이다 | 올린 날 최신순 |
-| 자체 페이지 | 그 밖의 주소 | ego lite로 연 화면의 같은 사이트 링크를 모은다. 메뉴, 블로그 글, 직군 탭도 섞여 나온다 | 화면 순서 |
+| 자체 페이지 | 그 밖의 주소(회사 도메인에 붙인 그리팅 포함) | ego lite로 연 화면에서 공고 번호가 보이는 링크를 모은다. 「더 보기」와 쪽 번호를 눌러 끝까지 열고, 링크 없이 누르면 열리는 줄만 있으면 `--match`에 맞는 줄을 눌러 주소를 적는다(`via: "click"`, 많아야 30줄) | 화면 순서 |
 
 자체 페이지는 결과를 그대로 믿지 않는다.
 
-- 공고 링크만 골라 쓴다. 직군 탭(`?job_category=…`)이나 소개 글 링크는 공고가 아니다.
-- 공고가 링크가 아니라 누르면 열리는 줄로 되어 있으면 스크립트가 못 찾는다. 그때는 ego lite로 페이지를 열어 사람이 하듯 직군 탭을 누르고 목록을 읽는다(아래 「안 될 때」).
+- 공고 번호가 보이는 링크가 셋 이상이면 스크립트가 그것만 남기지만, 그래도 소개 글이나 이벤트 링크가 섞일 수 있다. 공고 링크만 골라 쓴다.
+- `careersUrl`이 회사 소개 첫 화면이면 스크립트가 「Jobs」, 「채용 공고」 메뉴를 한 번 따라간다. 그래도 공고가 안 나오면 목록 화면 주소를 찾아 `jv watch set --suggest`로 남긴다(예: 토스는 `toss.im/career/jobs?job_category=engineering`, 배민은 `career.woowahan.com/recruitment/`).
+- `via`가 `click`이면 `--match`에 맞는 줄만 눌러 본 것이다. `--match` 없이 돌리면 처음 30줄만 누른다.
 - 상세 주소에 `gh_jid`나 `gh_src`가 있으면 그 회사가 그린하우스를 쓰는 것이다. 그린하우스 공개 페이지 주소를 확실히 알 때만 그 주소로 읽는다. 짐작한 회사 이름으로 API를 두드리지 않는다.
 
 ## 공고 하나 읽는 법
@@ -77,7 +78,7 @@ node .agents/skills/source-career-pages/scripts/career-list.ts --url "<careersUr
 node .agents/skills/source-career-pages/scripts/career-detail.ts --url "<공고 url>"
 ```
 
-결과는 `{"ok":true,"kind":…,"url":…,"postingId":…,"title":…,"location":…,"text":"본문"}`다. 본문(`text`)에서 필드를 골라낸다.
+결과는 `{"ok":true,"kind":…,"url":…,"postingId":…,"title":…,"location":…,"text":"본문","hiringText":"전형 구역 글","hiringHints":["전형, 과제, 코딩 테스트, 면접을 말한 줄"]}`다. 본문(`text`)에서 필드를 골라낸다. `hiringText`는 「채용 절차」, 「Hiring process」 같은 제목 아래 줄이고 없으면 빈 글이다.
 
 | 필드 | 그리팅 | 그린하우스, 레버, 자체 페이지 |
 | --- | --- | --- |
@@ -90,7 +91,7 @@ node .agents/skills/source-career-pages/scripts/career-detail.ts --url "<공고 
 | 기술 `stack` | 「개발환경」, 「기술 스택」 줄의 이름 | 자격 요건과 우대에 나온 언어, 프레임워크 이름 |
 | 요약 `summary` | 맨 앞 소개나 「주요 업무」를 한 문장으로 | 「About the role」, 「The Opportunity」를 한 문장으로 |
 | 주요 업무 `duties` | 「주요 업무」, 「담당 업무」 항목을 줄마다 | 「Responsibilities」, 「What you'll do」 항목을 줄마다 |
-| 전형 `hiring` | 「채용 절차」, 「전형 절차」(영문은 「Hiring process」, 「Interview process」) 항목. 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` | 같은 방법 |
+| 전형 `hiring` | `hiringText`와 `hiringHints`를 먼저 보고, 모자라면 본문의 「채용 절차」, 「전형 절차」(영문은 「Hiring process」, 「Interview process」) 항목. 단계는 차례대로 짧게 `steps`에(「서류 전형」, 「코딩 테스트」, 「과제 전형」, 「1차 면접(기술)」), 과제 기간이나 면접 방식처럼 전형을 말한 다른 줄은 원문 그대로 `notes`에. 적혀 있지 않으면 `{"steps":[],"notes":[]}` | 같은 방법 |
 | 자격 요건 `requirements` | 「자격 요건」 항목 | 「Basic Qualifications」, 「Requirements」 항목 |
 | 우대 `preferred` | 「우대 사항」 항목 | 「Preferred Qualifications」, 「Nice to have」 항목 |
 | 마감 `deadline` | 목록 메타나 본문의 「2026. 12. 31, 23:59까지」는 `date: "2026-12-31"`. 날짜가 없으면 `rolling: true` | 날짜가 적혀 있을 때만 `date`. 없으면 `rolling: true` |
