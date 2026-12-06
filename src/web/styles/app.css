@@ -250,6 +250,10 @@
   .app-link { color: inherit; text-decoration: none; }
   .app-link:hover .ui-table__primary { color: var(--accent-text); }
   .app-row { cursor: pointer; }
+  /* 열어 본 공고는 메일함처럼 제목을 옅게. 안 연 공고가 눈에 먼저 띈다 */
+  .app-row:not([data-viewed]) .ui-table__primary { font-weight: 600; }
+  .app-row[data-viewed] .ui-table__primary { font-weight: 400; color: var(--text-2); }
+  .app-row[data-viewed] .app-link:hover .ui-table__primary { color: var(--accent-text); }
   .app-row[aria-selected="true"] td { background: var(--surface-hover); }
   .app-row--fresh td { transition: background-color var(--duration-very-slow) var(--ease-smooth-out); }
   .app-live--off .app-live__dot { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-soft); }
@@ -356,9 +360,19 @@
   .app-djobs__row:hover { background: var(--surface-hover); }
   .app-djobs__title { font: 500 14px/20px var(--font-sans); }
   .app-djobs__due { font: 400 13px/20px var(--font-sans); color: var(--text-2); }
-  .app-dresearch { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-8); }
-  .app-dresearch li { display: flex; align-items: center; gap: var(--space-8); font: 400 13px/20px var(--font-sans); }
+  .app-dresearch { margin: 0 0 var(--space-16); padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-16); }
+  .app-dresearch li { display: flex; flex-direction: column; gap: var(--space-4); }
+  .app-dresearch__head { display: flex; align-items: center; gap: var(--space-8); font: 400 13px/20px var(--font-sans); }
   .app-dresearch__name { flex: 1; font-weight: 500; }
+  .app-dresearch__note { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--text-2); overflow-wrap: anywhere; }
+  .app-why { display: flex; flex-direction: column; margin-top: var(--space-6); }
+  .app-why__item { display: flex; flex-direction: column; gap: var(--space-6); padding: var(--space-16) 0; border-top: 1px solid var(--border); }
+  .app-why__item:first-child { border-top: 0; padding-top: 0; }
+  .app-why__head { display: flex; align-items: center; gap: var(--space-8); }
+  .app-why__k { margin: 0; font: 600 14px/20px var(--font-sans); color: var(--text); }
+  .app-why__text { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--text-2); }
+  .app-why__src { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); font: 400 12px/18px var(--font-sans); }
+  .app-why__src a { color: var(--accent-text); }
   .app-dresearch__at { color: var(--text-3); font-size: 12px; }
   @media (max-width: 760px) {
     .app-dhead { padding-inline: var(--space-16); }

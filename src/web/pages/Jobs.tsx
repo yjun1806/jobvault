@@ -93,10 +93,10 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                 {rows.map((j) => {
                   const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
                   return (
-                    <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
+                    <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} data-viewed={j.viewedAt ? 'true' : undefined} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
                       <td>
                         <a className="app-link" href={href('jobs', j.id)}>
-                          <span className="ui-table__primary">{j.title} <JobFlags job={j} /><HiringTags job={j} /></span>
+                          <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} /></span>
                           <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
                         </a>
                       </td>

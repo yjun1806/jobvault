@@ -11,7 +11,7 @@ import type { VaultState } from '../lib/types.ts'
 type NavItem = { page: string; label: string; icon: Icon; count?: number; total?: number; group: 1 | 2 }
 
 export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
-  const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new').length : 0
+  const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new' && j.viewedAt === null).length : 0
   const liveApps = state ? Object.values(state.applications).filter((a) => !a.result).length : 0
   const resumes = state ? Object.keys(state.resumes).length : 0
   const companies = state ? Object.keys(state.companies).length : 0

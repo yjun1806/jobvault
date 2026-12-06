@@ -132,7 +132,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
 
         <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
 
-        <DSection title="복지"><Benefits c={c} /></DSection>
+        {c.benefits.length > 0 ? <DSection title="복지"><Benefits c={c} /></DSection> : null}
 
         <DSection title={`이 회사 공고 ${jobs.length}건`}>
           {jobs.length === 0 ? <p className="app-muted">지금 보고 있는 공고가 없습니다.</p> : (
@@ -162,22 +162,34 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
           </DSection>
         ) : null}
 
-        <div className="app-pair app-pair--meta">
-          <DSection title="기본 정보">
-            {facts.length ? <dl className="app-kvlist">{facts.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl> : <p className="app-muted">아직 모릅니다.</p>}
-          </DSection>
-          <DSection title="조사 기록">
-            {research.length === 0 ? <p className="app-muted">아직 조사하지 않았습니다.</p> : (
-              <ul className="app-dresearch">
-                {research.map(([name, r]) => {
-                  const [t, text] = RESEARCH_STATUS[r.status]
-                  return <li key={name}><span className="app-dresearch__name">{skillLabel(name)}</span><Badge tone={t}>{text}</Badge><span className="app-dresearch__at">{relativeIso(r.at)}</span></li>
-                })}
-              </ul>
-            )}
-            {c.sources.length > 0 ? <ul className="app-sources">{c.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> <span>{monthDay(s.accessedAt)}</span></li>)}</ul> : null}
-          </DSection>
-        </div>
+        <DSection title="판단 근거">
+          <div className="app-why">
+            <Verdict k="성장성" v={v.growth} researched={c.researchedAt !== null} />
+            <Verdict k="평판" v={v.reputation} researched={c.researchedAt !== null} />
+            <Verdict k="복지" v={v.benefits} researched={c.researchedAt !== null} />
+          </div>
+        </DSection>
+
+        <DSection title="출처별로 읽은 것">
+          {research.length === 0 ? <p className="app-muted">아직 조사하지 않았습니다.</p> : (
+            <ul className="app-dresearch">
+              {research.map(([name, r]) => {
+                const [t, text] = RESEARCH_STATUS[r.status]
+                return (
+                  <li key={name}>
+                    <div className="app-dresearch__head"><span className="app-dresearch__name">{skillLabel(name)}</span><Badge tone={t}>{text}</Badge><span className="app-dresearch__at">{relativeIso(r.at)}</span></div>
+                    {r.note ? <p className="app-dresearch__note">{r.note}</p> : null}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {c.sources.length > 0 ? <ul className="app-sources">{c.sources.map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> <span>{monthDay(s.accessedAt)}</span></li>)}</ul> : null}
+        </DSection>
+
+        <DSection title="기본 정보">
+          {facts.length ? <dl className="app-kvlist">{facts.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl> : <p className="app-muted">아직 모릅니다.</p>}
+        </DSection>
       </div>
     </Drawer>
   )
@@ -219,12 +231,14 @@ function Benefits({ c }: { c: Company }) {
   )
 }
 
-function Verdict({ k, v }: { k: string; v: Company['verdicts']['growth'] }) {
+// 판단 하나의 전체 근거. 위 판단 띠는 두 줄로 줄여 보이고, 여기서 다 보인다
+function Verdict({ k, v, researched }: { k: string; v: Company['verdicts']['growth']; researched: boolean }) {
+  const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
   return (
-    <div className="app-verdict">
-      <span className="app-verdict__k">{k}</span>
-      <span className="app-verdict__v"><Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge></span>
-      <span className="app-verdict__why">{v.why || '근거가 아직 없습니다'}</span>
-    </div>
+    <section className="app-why__item" aria-label={k}>
+      <div className="app-why__head"><h4 className="app-why__k">{k}</h4><VerdictBadge v={v.value} /></div>
+      <p className="app-why__text">{v.why || (researched ? '근거가 없습니다.' : '아직 조사 전입니다.')}</p>
+      {v.sourceUrls.length ? <ul className="app-why__src">{v.sourceUrls.map((u) => <li key={u}><a href={u} target="_blank" rel="noreferrer noopener">{host(u)}</a></li>)}</ul> : null}
+    </section>
   )
 }
