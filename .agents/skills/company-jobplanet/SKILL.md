@@ -24,7 +24,14 @@ node .agents/skills/company-jobplanet/scripts/login-check.ts
 
 ## 순서
 
-1. ego lite로 `https://www.jobplanet.co.kr/search?query=<회사 이름>`을 연다. 결과에서 회사명과 업종, 주소가 맞는 회사를 고른다. 같은 이름의 다른 회사를 고르지 않는다.
+페이지는 읽기 스크립트로만 연다. 스크립트는 www.jobplanet.co.kr 의 검색(`/search`)과 회사 페이지(`/companies/…`)만 열고, 페이지 글과 같은 사이트 링크를 JSON으로 낸다. 누르기나 입력은 하지 않는다. 탭은 `links`에 나온 주소로 옮겨 간다.
+
+```bash
+node .agents/skills/company-jobplanet/scripts/read.ts --search <회사 이름>
+node .agents/skills/company-jobplanet/scripts/read.ts --url https://www.jobplanet.co.kr/companies/<번호>/reviews/<이름>
+```
+
+1. `--search`로 `https://www.jobplanet.co.kr/search?query=<회사 이름>`을 읽는다. 결과에서 회사명과 업종, 주소가 맞는 회사를 고른다. 같은 이름의 다른 회사를 고르지 않는다.
 2. 회사 페이지의 리뷰 탭(`/companies/<번호>/reviews/<이름>`)에서 읽는다.
    - 전체 평점과 리뷰 수, 확인한 날
    - 최근 리뷰 5건에서 10건: 작성 시기, 직군, 추천 여부, 장점과 단점에 반복되는 주제

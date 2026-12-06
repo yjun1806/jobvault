@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ops from '../src/core/ops.ts'
-import { subscriptionEnv, closeOrphanRuns, closeIfOpen, errorKeys, rememberBaseline, claudePermissions, commandFor, buildPrompt, workPrompt, UNTRUSTED_WEB } from '../src/server/runner.ts'
+import { subscriptionEnv, closeOrphanRuns, closeIfOpen, errorKeys, rememberBaseline, claudePermissions, commandFor, READERS, buildPrompt, workPrompt, UNTRUSTED_WEB } from '../src/server/runner.ts'
 import { readRunLog } from '../src/server/runlog.ts'
 
 const KEYS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'CLAUDE_CODE_USE_BEDROCK']
@@ -112,6 +112,14 @@ describe('에이전트 권한', () => {
     expect(p.allowed).not.toContain('Read')
     expect(p.allowed.some((x) => x.startsWith('Bash(cat') || x.startsWith('Bash(cp'))).toBe(false)
     expect(p.allowed).toContain('Read(//tmp/jv-data/**)')
+  })
+
+  it('사이트가 고정된 읽기 스크립트는 허용하고, 그 파일이 저장소에 있다', () => {
+    const p = claudePermissions('/tmp/jv-data', 'research-company')
+    for (const f of READERS) {
+      expect(existsSync(f), f).toBe(true)
+      expect(p.allowed).toContain(`Bash(node ${f}:*)`)
+    }
   })
 
   it('웹을 읽지 않는 일에는 WebFetch를 주지 않는다', () => {

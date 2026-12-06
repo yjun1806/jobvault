@@ -24,7 +24,16 @@ node .agents/skills/company-blind/scripts/login-check.ts
 
 ## 순서
 
-1. ego lite로 블라인드 회사 검색에서 회사를 찾는다. 회사명, 업종이 맞는지 확인한다.
+페이지는 읽기 스크립트로만 연다. 스크립트는 www.teamblind.com/kr/ 아래만 열고, 페이지 글과 같은 사이트 링크를 JSON으로 낸다. 누르기나 입력은 하지 않는다.
+
+```bash
+node .agents/skills/company-blind/scripts/read.ts --search <회사 이름>
+node .agents/skills/company-blind/scripts/read.ts --url <결과의 links 에 나온 회사 페이지 주소>
+```
+
+`{"ok":false,"status":"login_required"}`가 나오면 로그인이 필요한 것이다. 위 「먼저 로그인 확인」과 같이 한다.
+
+1. `--search`로 블라인드 회사 검색 결과를 읽고 `links`에서 회사 페이지를 고른다. 회사명, 업종이 맞는지 확인한다.
 2. 회사 리뷰(평점)가 있으면 전체 평점과 항목별 점수, 리뷰 수를 읽는다.
 3. 회사 게시판이나 회사 이름이 들어간 최근 글(최근 6개월)의 제목과 분위기를 본다. 반복되는 주제(야근, 구조조정, 연봉, 조직 문화)를 센다.
 4. 메모로 돌려준다:

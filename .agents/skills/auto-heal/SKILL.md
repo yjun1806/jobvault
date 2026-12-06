@@ -42,7 +42,7 @@ jobvault:
    | 네트워크, 시간 초과 | 한 번 더 돌려 본다. 또 실패하면 보고만 한다 |
    | 화면 구조가 바뀜(선택자, 제목, 칸 이름) | 고친다 |
    | 스크립트 버그(예외, 잘못된 파싱, 빠진 칸) | 고친다 |
-4. **화면 확인**: 바뀐 화면을 ego lite(`ego-browser nodejs`)로 열어 지금 구조를 본다. `page.snapshot()`과 `page.evaluate`로 필요한 칸이 어디 있는지 찾는다. 시작 전에 `ego-browser skill`을 읽는다. 사이트가 공개로 보여 주는 화면과, 그 화면이 공개로 싣는 데이터(JSON-LD 등)만 쓴다. 숨은 내부 API를 찾아 부르지 않는다.
+4. **화면 확인**: 바뀐 화면을 `node .agents/skills/auto-heal/scripts/screen.ts --url <주소> [--selector "<CSS>"]`로 열어 지금 구조를 본다. 결과의 `snapshot`(접근성 트리)과 `selected`(선택자에 맞는 요소 수와 HTML)로 필요한 칸이 어디 있는지 찾는다. 이 스크립트는 최근 실패 기록에 나온 스킬의 사이트만 열고 읽기만 한다. 대화 실행에서 더 필요하면 ego lite(`ego-browser nodejs`)로 직접 본다. 시작 전에 `ego-browser skill`을 읽는다. 사이트가 공개로 보여 주는 화면과, 그 화면이 공개로 싣는 데이터(JSON-LD 등)만 쓴다. 숨은 내부 API를 찾아 부르지 않는다.
 5. **고친 판 만들기**: `node scripts/heal.ts start <스킬>`이 원본 `scripts/` 폴더를 고친 판 자리에 통째로 복사한다(이미 있으면 그대로 둔다). 그다음 `.agents/skills.local/<스킬>/scripts/<파일>`만 고친다.
    - 결과 JSON의 모양(칸 이름, 타입)은 원본 머리 주석의 「결과」 예시와 같게 둔다. 수집기, 최신화, 에이전트가 그 모양을 믿는다.
    - 고친 곳에 왜 바꿨는지 한 줄 주석을 단다.

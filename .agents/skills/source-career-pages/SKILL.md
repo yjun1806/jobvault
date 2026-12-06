@@ -123,7 +123,7 @@ echo '{"title":"커머스 주니어 프론트엔드 개발자","companyId":"kurl
 
 - 먼저 `.agents/skills.local/source-career-pages/scripts/`에 고친 판이 있는지 본다. 있으면 그것을 쓴다.
 - 없으면 원본을 그 자리에 복사해 고친다. 원본(`.agents/skills/`)은 고치지 않고, 고친 판을 커밋하거나 푸시하지 않는다.
-- 고칠 수 없으면 ego lite로 사람이 하듯 한다. `ego-browser nodejs`로 채용 페이지를 열고, `page.snapshot()`으로 화면을 읽고, 직군 탭이나 「더 보기」를 눌러 목록을 본 뒤 공고를 하나씩 연다.
+- 고칠 수 없으면 읽기 스크립트로 사람이 보듯 읽는다: `node .agents/skills/source-career-pages/scripts/career-read.ts --url <채용 페이지 주소>`. 회사 채용 사이트 목록과 채용 페이지 공고의 출처에 이미 기록된 사이트만 열린다. 결과의 `links`에서 공고 주소를 골라 하나씩 같은 스크립트로 연다. 직군 탭이나 「더 보기」는 누르지 못하므로, 그 뒤에 숨은 공고는 읽지 못한 것으로 메모에 남긴다.
 - 그래도 안 되면 그 회사를 건너뛰고 메모에 이유를 남긴다. 모든 회사가 막혔으면 `--status failed --note "이유"`로 남긴다.
 
 ## 지키는 것

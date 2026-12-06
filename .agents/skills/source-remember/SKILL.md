@@ -47,7 +47,14 @@ jobvault:
 
 ## 목록 읽는 법
 
-이 사이트는 스크립트가 없다. ego lite로 사람이 하듯 읽는다.
+목록과 공고는 읽기 스크립트로 연다. 스크립트는 career.rememberapp.co.kr 의 `/job/postings`(목록, 검색)와 `/job/posting/<숫자>`(공고)만 열고, 페이지 글과 공고 링크를 JSON으로 낸다. 누르기와 입력은 하지 않으므로 거르기 단추는 쓰지 못한다. 낱말 검색 결과를 읽고 조건은 공고마다 본다.
+
+```bash
+node .agents/skills/source-remember/scripts/read.ts --search 프론트엔드,React
+node .agents/skills/source-remember/scripts/read.ts --url https://career.rememberapp.co.kr/job/posting/350630
+```
+
+`{"ok":false,"status":"login_required"}`가 나오면 「안 될 때」의 로그인이 풀린 경우와 같이 한다. 대화 실행에서 거르기가 꼭 필요하면 아래 순서대로 ego lite로 사람이 하듯 읽는다(버튼 실행에서는 할 수 없다).
 
 1. `https://career.rememberapp.co.kr/job/postings`를 연다.
 2. 검색창(안내 글 「직무, 회사를 검색해 주세요」)에 직무 낱말을 넣고 Enter를 누른다.

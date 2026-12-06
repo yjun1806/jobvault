@@ -168,7 +168,7 @@ export function buildPrompt(runId: string, task: Task, skills: string[], target:
     `스킬마다 시작과 끝을 pnpm -s jv run step ${runId} --skill <이름> --status <running|done|failed> 로 남긴다.`,
     `data 파일은 pnpm -s jv 로만 쓴다. 끝내기 전에 pnpm -s check 를 통과시키고, 마지막에 pnpm -s jv run finish ${runId} 를 실행한다.`,
     `사람에게 질문할 수 없는 실행이다. 로그인이 필요하거나 막히면 그 스킬을 failed 로 남기고 다음으로 넘어간다.`,
-    `브라우저(ego-browser)를 직접 열지 않는다. 정해진 스킬 스크립트(node .agents/skills/<스킬>/scripts/…)로만 읽는다. 스크립트가 없어 읽지 못한 스킬은 failed 로 남긴다.`,
+    `브라우저(ego-browser)를 직접 열지 않는다. 스킬 문서에 적힌 스크립트(목록, 상세, 읽기 스크립트 read.ts 등)로만 읽는다. 스크립트로 읽지 못한 스킬은 failed 로 남긴다.`,
     `고친 스크립트(.agents/skills.local/)는 사람이 화면에서 승인해야 쓰인다. 고친 판을 직접 돌리지 않는다.`,
   ].filter(Boolean).join('\n')
 }
@@ -184,6 +184,16 @@ const OFFLINE_TASKS = new Set<string>(['import-resume', 'update-application', 'p
 // - 에이전트가 쓴 파일을 에이전트가 돌리지 못한다. 고친 판은 사람이 화면에서 승인한 뒤에야 서버의 기계 단계가 돌린다(healApproval.ts).
 // - 브라우저(ego-browser)를 직접 맡기지 않는다. 브라우저는 정해진 스킬 스크립트(.agents/skills/*/scripts)를 거쳐서만 쓴다.
 // - 파일 읽기는 저장소 폴더와 데이터 폴더만.
+// 사이트가 고정된 읽기 스크립트(src/shared/webRead.ts). 브라우저는 이 스크립트와 각 스킬의 목록, 상세 스크립트로만 쓴다.
+// 위의 node .agents/skills/* 가 이미 덮지만, 에이전트가 브라우저로 무엇을 할 수 있는지 한눈에 보이도록 따로 적는다
+export const READERS = [
+  '.agents/skills/company-blind/scripts/read.ts',
+  '.agents/skills/company-jobplanet/scripts/read.ts',
+  '.agents/skills/source-remember/scripts/read.ts',
+  '.agents/skills/source-career-pages/scripts/career-read.ts',
+  '.agents/skills/auto-heal/scripts/screen.ts',
+]
+
 export function claudePermissions(root: string, task: string): { allowed: string[]; disallowed: string[] } {
   const web = OFFLINE_TASKS.has(task) ? [] : ['WebFetch', 'WebSearch']
   return {
@@ -192,7 +202,7 @@ export function claudePermissions(root: string, task: string): { allowed: string
       ...web,
       'Bash(node scripts/research.ts:*)', 'Bash(node scripts/collect.ts:*)', 'Bash(node scripts/refresh.ts:*)', 'Bash(node scripts/commute.ts:*)', 'Bash(node scripts/heal.ts:*)',
       'Bash(pnpm -s jv:*)', 'Bash(pnpm jv:*)', 'Bash(pnpm -s check:*)', 'Bash(pnpm check:*)',
-      'Bash(node .agents/skills/*)', 'Bash(echo:*)',
+      'Bash(node .agents/skills/*)', ...READERS.map((f) => `Bash(node ${f}:*)`), 'Bash(echo:*)',
       'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',
     ],
     disallowed: [
@@ -494,7 +504,7 @@ function header(runId: string, task: ResearchTask, root: string, skip: string[],
     skip.length ? `이번 실행에서 뺄 소스(로그인 안 됨): ${skip.join(', ')}` : '',
     `먼저 AGENTS.md 와 .agents/skills/jobvault-data/SKILL.md 를 읽는다. data 파일은 pnpm -s jv 로만 쓴다.`,
     `사람에게 질문할 수 없는 실행이다. 막히면 그 단계를 failed 로 남기고 다음으로 넘어간다.`,
-    `브라우저(ego-browser)를 직접 열지 않는다. 정해진 스킬 스크립트(node .agents/skills/<스킬>/scripts/…)로만 읽는다. 스크립트가 없는 소스는 failed 로 남긴다.`,
+    `브라우저(ego-browser)를 직접 열지 않는다. 스킬 문서에 적힌 스크립트(목록, 상세, 읽기 스크립트 read.ts 등)로만 읽는다. 스크립트로 읽지 못한 소스는 failed 로 남긴다.`,
     `고친 스크립트(.agents/skills.local/)는 사람이 화면에서 승인해야 쓰인다. 고친 판을 직접 돌리지 않는다.`,
   ].filter(Boolean)
 }
