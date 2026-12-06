@@ -12,13 +12,13 @@ type NavItem = { page: string; label: string; icon: Icon; count?: number; total?
 
 export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
   const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new' && j.viewedAt === null).length : 0
-  const liveApps = state ? Object.values(state.applications).filter((a) => !a.result).length : 0
+  const apps = state ? Object.keys(state.applications).length : 0
   const resumes = state ? Object.keys(state.resumes).length : 0
   const companies = state ? Object.keys(state.companies).length : 0
   const nav: NavItem[] = [
     { page: 'today', label: '오늘', icon: House, group: 1 },
     { page: 'jobs', label: '공고', icon: MagnifyingGlass, count: newJobs, group: 1 },
-    { page: 'applications', label: '지원', icon: Kanban, total: liveApps, group: 1 },
+    { page: 'applications', label: '지원', icon: Kanban, total: apps, group: 1 },
     { page: 'resumes', label: '이력서', icon: FileText, total: resumes, group: 1 },
     { page: 'companies', label: '회사', icon: Buildings, total: companies, group: 1 },
     { page: 'sources', label: '조사 설정', icon: GearSix, group: 2 },
