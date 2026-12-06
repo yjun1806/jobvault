@@ -22,13 +22,37 @@
 
 필요한 것: [Node.js](https://nodejs.org) 22.18 이상, git. 에이전트로 조사하려면 [Claude Code](https://docs.claude.com/claude-code) 또는 [Codex CLI](https://github.com/openai/codex) 중 하나가 구독 계정으로 로그인돼 있어야 합니다(Claude는 Pro 이상의 claude.ai 구독, Codex는 ChatGPT 유료 요금제. Pro는 공고가 많으면 사용량이 모자랄 수 있습니다). API 키로는 실행하지 않고, 처음 설정에서 로그인 상태를 먼저 확인합니다. 공고와 회사 조사, 출퇴근 시간 재기에는 [ego lite](https://lite.ego.app) 브라우저가 있어야 합니다. 설치는 [docs/ego-lite.md](docs/ego-lite.md)를 보세요.
 
+> macOS에서만 시험했습니다. Linux와 Windows는 아직 직접 돌려 보지 않았습니다. 막히는 곳이 있으면 이슈로 알려 주세요.
+
+**macOS, Linux**: 터미널에 붙여 넣으세요.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/yjun1806/jobvault/main/install.sh | sh
+```
+
+`~/jobvault`에 받고, 어느 폴더에서든 `jobvault`를 칠 수 있게 한 뒤 화면을 엽니다. 관리자 권한은 쓰지 않고 홈 폴더 밖에는 아무것도 쓰지 않습니다. 실행 전에 읽어 보고 싶으면 [install.sh](install.sh)를 보세요. 받는 폴더를 바꾸려면 앞에 `JOBVAULT_DIR=~/원하는/폴더`를 붙입니다.
+
+**직접 받기(Windows 포함)**:
+
 ```bash
 git clone https://github.com/yjun1806/jobvault.git && cd jobvault && ./jobvault
 ```
 
-macOS는 Finder에서 `jobvault.command`, Windows는 `jobvault.cmd`를 두 번 눌러도 됩니다. 처음이면 필요한 것을 설치하고 화면을 준비한 뒤 브라우저를 엽니다. 이미 켜져 있으면 창만 다시 엽니다.
+Windows는 받은 폴더의 `jobvault.cmd`, macOS는 `jobvault.command`를 두 번 눌러 켜도 됩니다.
 
-가상 데이터로 먼저 둘러보려면 `./jobvault --demo`.
+### 켜고 끄기
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `jobvault` | 켜고 화면을 엽니다. 이미 켜져 있으면 창만 엽니다 |
+| `jobvault --demo` | 가상 데이터로 둘러봅니다 |
+| `jobvault stop` | 끕니다. 돌던 조사는 「멈춤」으로 남습니다 |
+| `jobvault status` | 켜져 있는지, 주소, 데이터 폴더, 지금 판 |
+| `jobvault update` | 새 판을 받습니다. 켜져 있었으면 다시 켜고, 열린 창은 스스로 새로고침합니다 |
+| `jobvault autostart on` | 로그인할 때 뒤에서 켜 둡니다(macOS). 터미널 창 없이 브라우저 즐겨찾기(`http://127.0.0.1:4777`)로 들어오고, 「매일 자동으로 찾기」도 이걸로 돕니다 |
+| `jobvault autostart off` | 로그인 때 켜기를 그만둡니다 |
+
+직접 받았다면 폴더 안에서 `./jobvault stop`처럼 씁니다. 로그인 때 켜기를 쓰는 중에 Claude Code, Codex, ego lite를 새로 깔았거나 옮겼다면 `jobvault autostart on`을 한 번 더 쳐 주세요. 켤 때의 PATH로 에이전트를 찾습니다. 기록은 `~/Library/Logs/jobvault.log`에 남습니다.
 
 ## 쓰는 흐름
 
@@ -60,10 +84,10 @@ macOS는 Finder에서 `jobvault.command`, Windows는 `jobvault.cmd`를 두 번 �
 ## 업데이트
 
 ```bash
-git pull
+jobvault update
 ```
 
-새 사이트 스킬, 화면 개선, 규격 변경이 모두 이걸로 들어옵니다. `data/`는 git에 없으니 충돌하지 않습니다. 스킬을 고쳐 쓰려면 `.agents/skills.local/<이름>/`에 두세요. `git pull`과 충돌하지 않고, 조사 설정에서 승인하면 같은 이름의 원본 대신 쓰입니다.
+새 사이트 스킬, 화면 개선, 규격 변경이 모두 이걸로 들어옵니다. `data/`는 git에 없으니 충돌하지 않습니다. 이 폴더의 코드를 직접 고쳤다면 새 판과 겹칠 때 받지 않고 멈춥니다. 스킬을 고쳐 쓰려면 `.agents/skills.local/<이름>/`에 두세요. `git pull`과 충돌하지 않고, 조사 설정에서 승인하면 같은 이름의 원본 대신 쓰입니다.
 
 ## 데이터와 개인정보
 

@@ -34,7 +34,7 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
   mountWriteApi(app, vault.root, opts.repoRoot)
   mountRunApi(app, vault.root, opts.repoRoot)
 
-  app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root, boot: BOOT, clients: liveClients }))
+  app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root, boot: BOOT, clients: liveClients, pid: process.pid }))
 
   app.get('/api/state', (c) => c.json(vault.snapshot()))
 
