@@ -133,7 +133,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
         </div>
       </div>
 
-      {urgent ? <div className="app-cols__main">{applySection}</div> : null}
+      {urgent ? applySection : null}
 
       <section className="app-pulse" aria-label="요약">
         <Pulse icon={<Tray size={16} aria-hidden />} label="분류 전 공고" num={newJobs.length} sub={`안 열어 본 공고 ${unseen}건`} />
