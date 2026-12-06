@@ -2,6 +2,7 @@
 // 실행과 묶지 않는다. 실행이 실패하거나 멈춰도 남아 있다가, 에이전트가 jv job add(더함)나 jv seen add(뺌)로 판단하면 지워진다
 import { existsSync, readdirSync, rmSync, writeFileSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { abs, readJson } from './store.ts'
 import { normalizeUrl } from './normalize.ts'
 
@@ -11,14 +12,42 @@ export function inboxDir(root: string): string {
   return abs(root, 'inbox')
 }
 
+// 수집기가 쓴 파일이라 모양을 믿지 않는다. 읽는 칸만 느슨하게 확인하고, 모르는 칸은 그대로 둔다
+const looseText = z.string().optional().catch(undefined)
+const inboxFile = z.looseObject({
+  skill: looseText,
+  site: looseText,
+  collectedAt: looseText,
+  listItem: z.looseObject({ url: looseText, title: looseText }).optional().catch(undefined),
+  detail: z.looseObject({ title: looseText }).nullable().optional().catch(undefined),
+})
+
+// 대기열 파일 하나를 읽는다. 깨졌으면(JSON 문법, 모양) 경고를 남기고 null. 파일 하나 때문에 대기열 전체가 멈추지 않게 한다
+function readInboxFile(dir: string, f: string): z.infer<typeof inboxFile> | null {
+  let raw: unknown
+  try {
+    raw = readJson(join(dir, f))
+  } catch (e) {
+    console.warn(`대기열 파일 inbox/${f}을 읽지 못해 건너뜁니다: ${(e as Error).message}`)
+    return null
+  }
+  const r = inboxFile.safeParse(raw)
+  if (!r.success) {
+    console.warn(`대기열 파일 inbox/${f}의 모양이 틀려 건너뜁니다`)
+    return null
+  }
+  return r.data
+}
+
 export function listInbox(root: string): InboxItem[] {
   const dir = inboxDir(root)
   if (!existsSync(dir)) return []
   return readdirSync(dir)
     .filter((f) => f.endsWith('.json') && statSync(join(dir, f)).isFile())
-    .map((f) => {
-      const d = readJson(join(dir, f)) as { skill?: string; site?: string; collectedAt?: string; listItem?: { url?: string; title?: string }; detail?: { title?: string } }
-      return { file: `inbox/${f}`, skill: d.skill ?? '', site: d.site ?? '', url: d.listItem?.url ?? '', title: d.detail?.title ?? d.listItem?.title ?? '', collectedAt: d.collectedAt ?? '' }
+    .flatMap((f) => {
+      const d = readInboxFile(dir, f)
+      if (d === null) return []
+      return [{ file: `inbox/${f}`, skill: d.skill ?? '', site: d.site ?? '', url: d.listItem?.url ?? '', title: d.detail?.title ?? d.listItem?.title ?? '', collectedAt: d.collectedAt ?? '' }]
     })
     .filter((x) => x.url)
 }
@@ -38,8 +67,9 @@ export function inboxDetail(root: string, url: string): { detail: Record<string,
   const key = normalizeUrl(url)
   const it = listInbox(root).find((x) => normalizeUrl(x.url) === key)
   if (!it) return null
-  const d = readJson(abs(root, it.file)) as { detail?: Record<string, unknown> | null; collectedAt?: string }
-  return d.detail && d.detail.ok !== false ? { detail: d.detail, collectedAt: d.collectedAt ?? '' } : null
+  const d = readInboxFile(inboxDir(root), it.file.slice('inbox/'.length))
+  if (!d?.detail || d.detail.ok === false) return null
+  return { detail: d.detail, collectedAt: d.collectedAt ?? '' }
 }
 
 // 판단이 끝난 공고를 대기열에서 지운다(같은 주소면 꼴이 달라도)

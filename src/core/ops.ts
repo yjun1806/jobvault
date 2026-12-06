@@ -98,7 +98,7 @@ export const jobInput = z.strictObject({
     skill: s.skillName,
     site: s.nonEmpty,
     url: s.webUrl,
-    postingId: z.string().nullable().default(null),
+    postingId: z.preprocess(s.blankToNull, z.string().nullable().default(null)),
   }),
   employmentType: s.job.shape.employmentType.default('unknown'),
   experience: s.job.shape.experience.default({ min: null, max: null, any: false, newGradOk: false }),
@@ -150,13 +150,17 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
     const t = nowIso()
     const jobs = loadJobs(root).filter((j) => j.mergedInto === null)
     const key = normalizeUrl(inp.source.url)
-    const sameSource = (src: s.JobSource) =>
-      normalizeUrl(src.url) === key || (inp.source.postingId !== null && src.skill === inp.source.skill && src.postingId === inp.source.postingId)
+    const pid = inp.source.postingId
+    // 같은 원문: 주소가 같거나, 같은 회사에서 같은 스킬이 준 공고 번호가 같다.
+    // 회사 채용 사이트처럼 한 스킬이 여러 회사를 읽으면 공고 번호가 회사끼리 겹칠 수 있다
+    const sameSource = (j: s.Job, src: s.JobSource) =>
+      normalizeUrl(src.url) === key ||
+      (pid !== null && j.companyId === inp.companyId && src.skill === inp.source.skill && src.postingId === pid)
 
     // 1. 같은 원문 → 이미 있는 공고. 마지막 확인 시각만 고친다
-    const seen = jobs.find((j) => j.sources.some(sameSource))
+    const seen = jobs.find((j) => j.sources.some((src) => sameSource(j, src)))
     if (seen) {
-      const next = touch({ ...seen, sources: seen.sources.map((src) => (sameSource(src) ? { ...src, lastSeenAt: t, open: true } : src)) }, by)
+      const next = touch({ ...seen, sources: seen.sources.map((src) => (sameSource(seen, src) ? { ...src, lastSeenAt: t, open: true } : src)) }, by)
       writeJsonAtomic(abs(root, `jobs/${seen.id}.json`), validate(s.job, next, '공고'))
       return { action: 'seen' as const, id: seen.id }
     }
@@ -223,13 +227,39 @@ export function setJob(root: string, id: string, patch: unknown, by: string): vo
     const path = abs(root, `jobs/${validate(s.jobId, id, '공고 id')}.json`)
     if (!existsSync(path)) throw new ValidationError('공고', [{ path: 'id', message: `공고 ${id}가 없습니다` }])
     const current = validate(s.job, readJson(path), `jobs/${id}.json`)
-    writeJsonAtomic(path, validate(s.job, touch(applyPatch(current, p), by), '공고'))
+    const next = validate(s.job, touch(applyPatch(current, p), by), '공고')
+    if (next.mergedInto !== null && next.mergedInto !== current.mergedInto) assertMergeTarget(root, id, next.mergedInto)
+    writeJsonAtomic(path, next)
   })
+}
+
+// id를 target에 합쳐진 공고로 둘 수 있는가. 합치기 사슬(합쳐진 공고를 가리키는 mergedInto)과 자기 참조를 막는다
+function assertMergeTarget(root: string, id: string, target: string): void {
+  const fail = (message: string) => { throw new ValidationError('합치기', [{ path: 'mergedInto', message }]) }
+  if (target === id) fail('공고를 자기 자신에게 합칠 수 없습니다')
+  const tp = abs(root, `jobs/${validate(s.jobId, target, '공고 id')}.json`)
+  if (!existsSync(tp)) fail(`합칠 대상 공고 ${target}가 없습니다`)
+  const t = validate(s.job, readJson(tp), `jobs/${target}.json`)
+  if (t.mergedInto !== null) fail(`${target}는 이미 ${t.mergedInto}에 합쳐졌습니다. ${t.mergedInto}에 합쳐 주세요`)
+  const children = loadJobs(root).filter((j) => j.mergedInto === id).map((j) => j.id)
+  if (children.length > 0) fail(`${id}에 합쳐진 공고(${children.join(', ')})가 있습니다. jv job merge ${target} ${id} 로 합치면 함께 옮겨집니다`)
 }
 
 const TRIAGE_RANK = { new: 0, skipped: 1, later: 2, interested: 3 } as const
 
-// absorb를 keep에 합친다. absorb 파일은 mergedInto만 남기고 그대로 둔다(지원 기록의 공고 id가 깨지지 않게)
+// 같은 주소(정규화)의 출처는 처음 것 하나만 남긴다
+function uniqueSources(list: s.JobSource[]): s.JobSource[] {
+  const seen = new Set<string>()
+  return list.filter((x) => {
+    const k = normalizeUrl(x.url)
+    if (seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+}
+
+// absorb를 keep에 합친다. absorb 파일은 mergedInto만 남기고 그대로 둔다(지원 기록의 공고 id가 깨지지 않게).
+// 다른 공고의 중복 후보와 mergedInto가 absorb를 가리키면 keep으로 옮긴다
 export function mergeJobs(root: string, keepId: string, absorbId: string, by: string): void {
   if (keepId === absorbId) throw new ValidationError('합치기', [{ path: '', message: '같은 공고끼리는 합칠 수 없습니다' }])
   withLock(root, () => {
@@ -238,20 +268,32 @@ export function mergeJobs(root: string, keepId: string, absorbId: string, by: st
     if (!existsSync(kp) || !existsSync(ap)) throw new ValidationError('합치기', [{ path: '', message: '두 공고 중 없는 것이 있습니다' }])
     const keep = validate(s.job, readJson(kp), keepId)
     const absorb = validate(s.job, readJson(ap), absorbId)
+    if (keep.mergedInto !== null) throw new ValidationError('합치기', [{ path: 'mergedInto', message: `남길 공고 ${keepId}는 이미 ${keep.mergedInto}에 합쳐졌습니다. ${keep.mergedInto}에 합쳐 주세요` }])
     if (absorb.mergedInto !== null) throw new ValidationError('합치기', [{ path: 'mergedInto', message: `${absorbId}는 이미 ${absorb.mergedInto}에 합쳐졌습니다` }])
-    const keys = new Set(keep.sources.map((x) => normalizeUrl(x.url)))
-    const sources = [...keep.sources, ...absorb.sources.filter((x) => !keys.has(normalizeUrl(x.url)))]
+    const sources = uniqueSources([...keep.sources, ...absorb.sources])
     const triage = TRIAGE_RANK[absorb.triage] > TRIAGE_RANK[keep.triage] ? absorb.triage : keep.triage
     const note = [keep.note, absorb.note].filter((n) => n.trim().length > 0).join('\n')
     const fit = keep.fit && absorb.fit ? (keep.fit.score >= absorb.fit.score ? keep.fit : absorb.fit) : (keep.fit ?? absorb.fit)
+    // 흡수된 id를 남길 id로 바꾼다. 자기 자신을 가리키게 되면 빼고, 겹치면 하나만 남긴다
+    const repoint = (selfId: string, list: string[]) =>
+      [...new Set(list.map((x) => (x === absorbId ? keepId : x)))].filter((x) => x !== selfId && x !== absorbId)
     const nextKeep = touch({
       ...keep, sources, triage, note, fit,
       deadline: earlierDeadline(keep.deadline, absorb.deadline),
-      possibleDuplicateOf: keep.possibleDuplicateOf.filter((x) => x !== absorbId),
+      possibleDuplicateOf: repoint(keepId, [...keep.possibleDuplicateOf, ...absorb.possibleDuplicateOf]),
     }, by)
     const nextAbsorb = touch({ ...absorb, mergedInto: keepId, possibleDuplicateOf: [] }, by)
     writeJsonAtomic(kp, validate(s.job, nextKeep, '공고'))
     writeJsonAtomic(ap, validate(s.job, nextAbsorb, '공고'))
+
+    for (const other of loadJobs(root)) {
+      if (other.id === keepId || other.id === absorbId) continue
+      const mergedInto = other.mergedInto === absorbId ? keepId : other.mergedInto
+      const possibleDuplicateOf = repoint(other.id, other.possibleDuplicateOf)
+      const same = mergedInto === other.mergedInto && possibleDuplicateOf.length === other.possibleDuplicateOf.length && possibleDuplicateOf.every((x, i) => x === other.possibleDuplicateOf[i])
+      if (same) continue
+      writeJsonAtomic(abs(root, `jobs/${other.id}.json`), validate(s.job, touch({ ...other, mergedInto, possibleDuplicateOf }, by), '공고'))
+    }
 
     // 흡수된 공고를 가리키던 지원 기록은 남은 공고로 옮긴다
     const adir = join(root, 'applications')
@@ -272,9 +314,18 @@ export const applicationInput = z.object({
   title: s.nonEmpty,
 }).catchall(z.unknown())
 
-export function addApplication(root: string, input: unknown, by: string): { id: string } {
+export type AddApplicationResult = { id: string; action: 'created' | 'existing' }
+
+// 같은 공고에 끝나지 않은(결과가 없는) 지원 기록이 이미 있으면 새로 만들지 않고 그 기록을 돌려준다.
+// 지원하기 버튼을 두 번 눌러도, 에이전트가 같은 공고로 다시 불러도 기록이 하나다
+export function addApplication(root: string, input: unknown, by: string): AddApplicationResult {
   const head = validate(applicationInput, input, '지원 입력')
+  const jobId = typeof head.jobId === 'string' ? head.jobId : null
   return withLock(root, () => {
+    if (jobId !== null) {
+      const open = loadApplications(root).find((a) => a.jobId === jobId && a.result === null && a.stage !== 'closed')
+      if (open) return { id: open.id, action: 'existing' as const }
+    }
     const id = `A-${pad4(nextNumber(root, 'applications', /^A-(\d{4,})\.json$/))}`
     const fresh = {
       ...stamp(by),
@@ -284,8 +335,16 @@ export function addApplication(root: string, input: unknown, by: string): { id: 
       ...head,
     }
     writeJsonAtomic(abs(root, `applications/${id}.json`), validate(s.application, fresh, '지원'))
-    return { id }
+    return { id, action: 'created' as const }
   })
+}
+
+function loadApplications(root: string): s.Application[] {
+  const dir = join(root, 'applications')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter((f) => /^A-\d{4,}\.json$/.test(f))
+    .map((f) => validate(s.application, readJson(join(dir, f)), `applications/${f}`))
 }
 
 export function setApplication(root: string, id: string, patch: unknown, by: string): void {
@@ -437,15 +496,18 @@ export const singleNames = Object.keys(SINGLE_SCHEMAS) as SingleName[]
 
 // 메타(만든 때, 고친 때, 누가)는 여기서 붙인다. value에는 내용만 준다
 export function setSingle(root: string, name: SingleName, value: unknown, by: string): void {
-  const def = SINGLE_SCHEMAS[name]
   const body = validate(patchSchema, value, name)
-  withLock(root, () => {
-    const path = abs(root, def.path)
-    const prev = existsSync(path) ? (readJson(path) as { createdAt?: string }) : null
-    const { schemaVersion: _v, createdAt: _c, updatedAt: _u, updatedBy: _b, ...content } = body
-    const next = { ...stamp(by), ...(prev?.createdAt ? { createdAt: prev.createdAt } : {}), ...content }
-    writeJsonAtomic(path, validate(def.schema as z.ZodType, next, name))
-  })
+  withLock(root, () => writeSingle(root, name, body, by))
+}
+
+// 잠금을 쥔 쪽에서만 부른다
+function writeSingle(root: string, name: SingleName, body: Record<string, unknown>, by: string): void {
+  const def = SINGLE_SCHEMAS[name]
+  const path = abs(root, def.path)
+  const prev = existsSync(path) ? (readJson(path) as { createdAt?: string }) : null
+  const { schemaVersion: _v, createdAt: _c, updatedAt: _u, updatedBy: _b, ...content } = body
+  const next = { ...stamp(by), ...(prev?.createdAt ? { createdAt: prev.createdAt } : {}), ...content }
+  writeJsonAtomic(path, validate(def.schema as z.ZodType, next, name))
 }
 
 export function setSourceEnabled(root: string, skill: string, enabled: boolean, by: string): void {
@@ -598,14 +660,16 @@ export function updateWatch(root: string, name: string, patch: { careersUrl?: st
   })
 }
 
-// 있는 내용에 준 필드만 덮는다(맨 위 필드 단위)
+// 있는 내용에 준 필드만 덮는다(맨 위 필드 단위). 읽기부터 쓰기까지 잠금 안에서 해, 그 사이 다른 쓰기를 지우지 않는다
 export function patchSingle(root: string, name: SingleName, patch: unknown, by: string): void {
   const def = SINGLE_SCHEMAS[name]
   const p = validate(patchSchema, patch, name)
-  const path = abs(root, def.path)
-  if (!existsSync(path)) throw new ValidationError(name, [{ path: '', message: `${def.path}이 아직 없습니다. 처음 설정을 먼저 해 주세요` }])
-  const current = readJson(path) as Record<string, unknown>
-  setSingle(root, name, { ...current, ...applyPatch(current, p) }, by)
+  withLock(root, () => {
+    const path = abs(root, def.path)
+    if (!existsSync(path)) throw new ValidationError(name, [{ path: '', message: `${def.path}이 아직 없습니다. 처음 설정을 먼저 해 주세요` }])
+    const current = validate(patchSchema, readJson(path), def.path)
+    writeSingle(root, name, applyPatch(current, p), by)
+  })
 }
 
 // ---------------------------------------------------------------- 공고 최신화

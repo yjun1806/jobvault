@@ -2,11 +2,15 @@
 import { z } from 'zod'
 import { meta, nonEmpty, isoDate, isoDateTime, webUrl, jobId, companyId, runId, skillName, coords } from './common.ts'
 
+// 사이트 안 공고 번호. 빈 글자는 번호가 없는 것(null)으로 읽는다. 예전 데이터에 남은 ""도 이렇게 읽혀 같은 공고의 근거가 되지 않는다
+export const blankToNull = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? null : v)
+export const postingId = z.preprocess(blankToNull, z.string().nullable())
+
 export const jobSource = z.strictObject({
   skill: skillName, // 이 출처를 찾은 스킬(source-wanted 등)
   site: nonEmpty, // 화면에 보일 사이트 이름(원티드 등)
   url: webUrl,
-  postingId: z.string().nullable(), // 사이트 안 공고 번호
+  postingId,
   foundAt: isoDateTime,
   lastSeenAt: isoDateTime,
   open: z.boolean(),

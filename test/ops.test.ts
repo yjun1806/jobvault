@@ -71,7 +71,7 @@ describe('mergeJobs', () => {
     expect(keep.note).toBe('사람인 쪽 메모')
     expect(read('jobs/J-0002.json').mergedInto).toBe('J-0001')
     expect(read(`applications/${id}.json`).jobId).toBe('J-0001')
-    expect(check(root).issues.filter((i) => i.level === 'error' && i.file.includes('_removed'))).toEqual([])
+    expect(check(root).issues.filter((i) => i.level === 'error')).toEqual([])
   })
 })
 

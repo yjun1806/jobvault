@@ -133,6 +133,7 @@ function crossChecks(root: string, loaded: Loaded[]): Issue[] {
   const resumeIds = new Set(resumes.map((r) => r.id))
   const companyIds = new Set(companies.map((c) => c.d.id))
   const jobIds = new Set(jobs.map((j) => j.d.id))
+  const mergedOf = new Map(jobs.map((j) => [j.d.id, j.d.mergedInto]))
 
   for (const r of byKind('resume')) {
     const d = r.data as { id: string; file: string | null }
@@ -148,11 +149,20 @@ function crossChecks(root: string, loaded: Loaded[]): Issue[] {
       out.push({ level: 'error', file, path: 'companyId', message: `회사 ${d.companyId}의 파일(companies/${d.companyId}.json)이 없습니다`, hint: 'pnpm jv company upsert 로 회사를 먼저 만드세요' })
     }
     if (d.mergedInto !== null) {
-      if (!jobIds.has(d.mergedInto)) out.push({ level: 'error', file, path: 'mergedInto', message: `합쳐진 대상 공고 ${d.mergedInto}가 없습니다` })
+      const target = d.mergedInto
+      if (target === d.id) {
+        out.push({ level: 'error', file, path: 'mergedInto', message: '공고가 자기 자신에게 합쳐져 있습니다', hint: `pnpm jv job set ${d.id} 로 mergedInto를 null로 되돌려 주세요` })
+      } else if (!jobIds.has(target)) {
+        out.push({ level: 'error', file, path: 'mergedInto', message: `합쳐진 대상 공고 ${target}가 없습니다` })
+      } else if (mergedOf.get(target) != null) {
+        out.push({ level: 'error', file, path: 'mergedInto', message: `합쳐진 대상 공고 ${target}도 ${mergedOf.get(target)}에 합쳐져 있습니다(합치기 사슬)`, hint: `mergedInto를 ${mergedOf.get(target)}로 바꿔 주세요` })
+      }
       continue // 흡수된 공고는 중복 검사에서 뺀다
     }
     for (const dup of d.possibleDuplicateOf) {
-      if (!jobIds.has(dup)) out.push({ level: 'error', file, path: 'possibleDuplicateOf', message: `중복 후보 공고 ${dup}가 없습니다` })
+      if (dup === d.id) out.push({ level: 'error', file, path: 'possibleDuplicateOf', message: '중복 후보에 자기 자신이 들어 있습니다' })
+      else if (!jobIds.has(dup)) out.push({ level: 'error', file, path: 'possibleDuplicateOf', message: `중복 후보 공고 ${dup}가 없습니다` })
+      else if (mergedOf.get(dup) != null) out.push({ level: 'warning', file, path: 'possibleDuplicateOf', message: `중복 후보 공고 ${dup}는 이미 ${mergedOf.get(dup)}에 합쳐졌습니다`, hint: `pnpm jv job set ${d.id} 로 possibleDuplicateOf의 ${dup}를 ${mergedOf.get(dup)}로 바꾸거나 빼 주세요` })
     }
     const seenHere = new Set<string>()
     d.sources.forEach((src, i) => {

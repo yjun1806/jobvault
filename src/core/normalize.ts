@@ -19,8 +19,10 @@ export function normalizeUrl(raw: string): string {
   return `${host}${path}${query}`
 }
 
-// 직무명: 괄호와 대괄호 안, 흔한 머리말과 꼬리말, 띄어쓰기와 기호를 걷어 낸다
-const NOISE = /(경력|신입|채용|모집|정규직|계약직|인턴|급구|우대|무관|공고|주니어|시니어|미드|리드급|[0-9]+\s*년\s*(이상|이하)?|~|years?|senior|junior|sr\.?|jr\.?)/gi
+// 직무명: 괄호와 대괄호 안, 흔한 머리말과 꼬리말, 띄어쓰기와 기호를 걷어 낸다.
+// 연차와 고용 형태 낱말도 걷어 내지만, 같은 공고인지 정할 때는 아래 levelTags로 따로 견준다.
+// 영문 줄임말(sr, jr)과 짧은 한글(리드, 미드)은 낱말 경계를 두어 SRE, DSR, 그리드가 잘리지 않게 한다
+const NOISE = /(경력|신입|채용|모집|정규직|계약직|인턴십?|파트타임|아르바이트|급구|우대|무관|공고|주니어|시니어|테크\s*리드|(?<![가-힣])(미드|미들|리드)급?|[0-9]+\s*년\s*차?\s*(이상|이하)?|~|\b(years?|senior|junior|lead|staff|principal|intern(ship)?|contract(or)?|part[\s-]?time|full[\s-]?time|new\s*grad|entry[\s-]?level|mid[\s-]?level|sr\b\.?|jr\b\.?)\b)/gi
 
 // 흔한 줄임말을 풀어 둔다(SWE → software engineer)
 const expand = (raw: string) => raw.toLowerCase().replace(/\bswe\b/g, 'software engineer')
@@ -87,10 +89,36 @@ function qualifiersConflict(a: string, b: string, companyName: string): boolean 
   return !sub(qa, qb) && !sub(qb, qa)
 }
 
-// 같은 공고로 보고 바로 합쳐도 되는가: 직무명이 같고, 괄호 안 팀이나 직군이 어긋나지 않는다.
-// 「[운영솔루션실]Product Engineer」와 「[탐색플랫폼실]Product Engineer」는 다른 공고다
+// 연차 등급과 고용 형태 낱말. 괄호 안팎을 가리지 않고 제목 전체에서 찾는다.
+// 숫자 연차 범위(「3~5년차」, 「5년 이상」)와 「경력」 머리말은 사이트마다 붙이기도 빼기도 해서 견주지 않는다
+const GRADE: [RegExp, string][] = [
+  [/시니어|(?<![a-z])(senior|sr)(?![a-z])/i, 'senior'],
+  [/주니어|(?<![a-z])(junior|jr)(?![a-z])/i, 'junior'],
+  [/신입|(?<![a-z])(new\s*grad|entry[\s-]?level)(?![a-z])/i, 'newgrad'],
+  [/테크\s*리드|(?<![가-힣])리드(급)?(?![가-힣])|(?<![a-z])lead(?![a-z])/i, 'lead'],
+  [/(?<![가-힣])(미드|미들)(급)?(?![가-힣])|(?<![a-z])mid[\s-]?level(?![a-z])/i, 'mid'],
+  [/(?<![a-z])staff(?![a-z])/i, 'staff'],
+  [/(?<![a-z])principal(?![a-z])/i, 'principal'],
+]
+const EMPLOYMENT: [RegExp, string][] = [
+  [/인턴|(?<![a-z])intern(ship)?(?![a-z])/i, 'intern'],
+  [/계약직|파견|(?<![a-z])contract(or)?(?![a-z])/i, 'contract'],
+  [/파트타임|아르바이트|(?<![a-z])part[\s-]?time(?![a-z])/i, 'part-time'],
+]
+
+// 제목에 적힌 연차 등급과 고용 형태. 고용 형태를 적지 않았으면 정규직으로 본다(「정규직 전환형 인턴」은 인턴)
+export function levelTags(raw: string): string {
+  const t = expand(raw)
+  const grade = GRADE.filter(([re]) => re.test(t)).map(([, tag]) => tag)
+  const employment = EMPLOYMENT.filter(([re]) => re.test(t)).map(([, tag]) => tag)
+  return [...grade, ...(employment.length > 0 ? employment : ['full-time'])].sort().join(' ')
+}
+
+// 같은 공고로 보고 바로 합쳐도 되는가: 직무명이 같고, 괄호 안 팀이나 직군이 어긋나지 않고, 연차 등급과 고용 형태가 같다.
+// 「[운영솔루션실]Product Engineer」와 「[탐색플랫폼실]Product Engineer」는 다른 공고다.
+// 「시니어 백엔드 개발자」와 「백엔드 개발자」도 다른 공고로 두고, 비슷한 공고(similarTitles)로만 올린다
 export function sameTitle(a: string, b: string, companyName = ''): boolean {
-  return normalizeTitle(a) === normalizeTitle(b) && !qualifiersConflict(a, b, companyName)
+  return normalizeTitle(a) === normalizeTitle(b) && levelTags(a) === levelTags(b) && !qualifiersConflict(a, b, companyName)
 }
 
 // 두 직무명이 비슷한가: 정규화한 글자가 한쪽에 다 들어가거나, 낱말이 절반 넘게 겹친다
