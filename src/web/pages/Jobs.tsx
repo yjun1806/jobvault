@@ -158,6 +158,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
         </td>
         <td className="app-wide-only">{experienceText(j.experience)}</td>
         <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
+        <td className="app-wide-only"><CompanyVerdicts c={state.companies[j.companyId]} /></td>
         <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
         <td><Fit score={j.fit?.score} /></td>
         <td className="app-hide-narrow app-rowact-cell"><RowTriage job={j} onPick={pick} /></td>
@@ -210,7 +211,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
           <div className="app-tablebox">
             <table className="ui-table">
-              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col" className="app-hide-narrow"><span className="ui-sr-only">분류</span></th></tr></thead>
+              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-wide-only">회사</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col" className="app-hide-narrow"><span className="ui-sr-only">분류</span></th></tr></thead>
               <tbody>
                 {main.map(renderRow)}
                 {low.length > 0 ? (
@@ -405,5 +406,22 @@ function DuplicateAlert({ pairs, coName }: { pairs: (readonly [Job, Job])[]; coN
         <SaveStatus state={save.state} />
       </div>
     </div>
+  )
+}
+
+// 목록 줄의 회사 판단: 평판과 성장성. 마우스를 올리면 판단 근거가 보인다
+function CompanyVerdicts({ c }: { c: VaultState['companies'][string] | undefined }) {
+  if (!c) return <span className="app-muted">—</span>
+  const rows = [['평판', c.verdicts.reputation], ['성장', c.verdicts.growth]] as const
+  if (rows.every(([, v]) => v.value === 'unknown')) return <span className="app-muted">{c.researchedAt ? '정보 없음' : '조사 전'}</span>
+  return (
+    <span className="app-coverdict">
+      {rows.map(([k, v]) => (
+        <span key={k} title={v.why || undefined}>
+          <span className="app-coverdict__k">{k}</span>
+          {v.value === 'unknown' ? <span className="app-muted">—</span> : <Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge>}
+        </span>
+      ))}
+    </span>
   )
 }
