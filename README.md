@@ -23,9 +23,7 @@
 필요한 것: [Node.js](https://nodejs.org) 22.18 이상, git. 에이전트로 조사하려면 [Claude Code](https://docs.claude.com/claude-code) 또는 [Codex CLI](https://github.com/openai/codex) 중 하나가 구독 계정으로 로그인돼 있어야 합니다(Claude는 Pro 이상의 claude.ai 구독, Codex는 ChatGPT 유료 요금제. Pro는 공고가 많으면 사용량이 모자랄 수 있습니다). API 키로는 실행하지 않고, 처음 설정에서 로그인 상태를 먼저 확인합니다. 공고와 회사 조사, 출퇴근 시간 재기에는 [ego lite](https://lite.ego.app) 브라우저가 있어야 합니다. 설치는 [docs/ego-lite.md](docs/ego-lite.md)를 보세요.
 
 ```bash
-git clone https://github.com/yjun1806/jobvault.git
-cd jobvault
-./jobvault
+git clone https://github.com/yjun1806/jobvault.git && cd jobvault && ./jobvault
 ```
 
 macOS는 Finder에서 `jobvault.command`, Windows는 `jobvault.cmd`를 두 번 눌러도 됩니다. 처음이면 필요한 것을 설치하고 화면을 준비한 뒤 브라우저를 엽니다. 이미 켜져 있으면 창만 다시 엽니다.
