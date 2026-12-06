@@ -25,11 +25,12 @@ export function ensureDeps(root: string): void {
   const marker = join(root, 'node_modules', '.modules.yaml')
   const stale = !existsSync(marker) || statSync(marker).mtimeMs < newest([join(root, 'package.json'), join(root, 'pnpm-lock.yaml')])
   if (!stale) return
+  // 화면의 「새 판 받기」는 터미널 없이 돈다. pnpm이 확인을 물으면 멈추므로 묻지 않게 한다
   say('처음이거나 바뀐 것이 있어 필요한 것을 설치합니다…')
   const hasPnpm = spawnSync('pnpm', ['--version'], { stdio: 'ignore' }).status === 0
   const r = hasPnpm
-    ? spawnSync('pnpm', ['install', '--frozen-lockfile'], { stdio: 'inherit', cwd: root })
-    : spawnSync('npx', ['--yes', 'pnpm@10', 'install', '--frozen-lockfile'], { stdio: 'inherit', cwd: root })
+    ? spawnSync('pnpm', ['install', '--frozen-lockfile', '--config.confirmModulesPurge=false'], { stdio: 'inherit', cwd: root })
+    : spawnSync('npx', ['--yes', 'pnpm@10', 'install', '--frozen-lockfile', '--config.confirmModulesPurge=false'], { stdio: 'inherit', cwd: root })
   if (r.status !== 0) die('설치에 실패했습니다. 위의 오류를 확인해 주세요.')
 }
 
