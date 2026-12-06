@@ -322,6 +322,7 @@
   .app-dhead__sub { margin: 0; font: 400 15px/24px var(--font-sans); color: var(--text-2); }
   .app-dhead__sub a { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
   .app-dhead__sub a:hover { text-decoration-color: currentColor; }
+  .app-dhead__meta { margin: 2px 0 0; font: 400 13px/20px var(--font-sans); color: var(--text-3); }
   .app-dhead__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-top: var(--space-10, 10px); }
   .app-dhead__actions .app-triage__btns { display: flex; }
   .app-srctag--link { color: inherit; text-decoration: none; }

@@ -13,7 +13,7 @@ import { Commute } from '../../components/CommuteLazy.tsx'
 import { api } from '../../lib/api.ts'
 import { href } from '../../lib/router.ts'
 import { appForJob } from '../../lib/apply.ts'
-import { daysUntil, experienceText, monthDay } from '../../lib/format.ts'
+import { daysUntil, experienceText, monthDay, monthDayTime, relativeIso } from '../../lib/format.ts'
 import { employmentLabel, remoteLabel, verdictText, verdictTone } from '../../lib/labels.ts'
 import { placeLine, stationAccess, routeText } from '../../lib/access.ts'
 import { fitLevel, type FitLevel } from '../../../shared/fit.ts'
@@ -66,6 +66,7 @@ export function JobDrawer({ job, state, onClose, level, triage: outer }: { job: 
           <PeekLink item={{ kind: 'company', id: job.companyId }} href={href('companies', job.companyId)}>{company?.name ?? job.companyId}</PeekLink>
           {place ? `, ${place}` : ''}
         </p>
+        <CheckedLine job={job} />
         <div className="app-dhead__actions">
           <TriageControl job={job} triage={triage} showStatus={!outer} />
           <span style={{ flex: 1 }} />
@@ -166,4 +167,20 @@ function ApplyButton({ job, state }: { job: Job; state: VaultState }) {
   if (!existing) return <ApplyOriginalButton job={job} />
   if (existing.stage === 'preparing' && !later) return <AppliedAsk app={existing} onLater={() => setLater(true)} />
   return <a className="ui-btn ui-btn--primary" href={href('applications', existing.id)}>지원 기록 보기</a>
+}
+
+// 언제 찾았고 언제 마지막으로 다시 읽었나. 출처가 여럿이면 가장 먼저 찾은 때와 가장 최근에 확인한 때
+function CheckedLine({ job }: { job: Job }) {
+  const ts = (iso: string | null) => (iso ? Date.parse(iso) : NaN)
+  const found = Math.min(...job.sources.map((s) => ts(s.foundAt)).filter(Number.isFinite))
+  const checked = Math.max(...job.sources.map((s) => Math.max(ts(s.checkedAt), ts(s.lastSeenAt))).filter(Number.isFinite))
+  if (!Number.isFinite(found)) return null
+  const foundIso = new Date(found).toISOString()
+  const again = Number.isFinite(checked) && checked - found > 60 * 60 * 1000
+  const detail = job.sources.map((s) => `${s.site}: ${monthDayTime(s.foundAt)} 찾음${s.checkedAt ? `, ${monthDayTime(s.checkedAt)} 다시 읽음` : ''}`).join('\n')
+  return (
+    <p className="app-dhead__meta" title={detail}>
+      {monthDay(foundIso)} 찾음{again ? `, ${relativeIso(new Date(checked).toISOString())} 다시 확인` : ', 아직 다시 확인하지 않음'}
+    </p>
+  )
 }
