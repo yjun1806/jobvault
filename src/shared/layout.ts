@@ -28,7 +28,6 @@ export const singles: { name: string; path: string; schema: z.ZodType; required:
   { name: 'watchlist', path: 'watchlist.json', schema: s.watchlist, required: false },
   { name: 'sources', path: 'sources.json', schema: s.sources, required: false },
   { name: 'settings', path: 'settings.json', schema: s.settings, required: false },
-  { name: 'seen', path: 'seen.json', schema: s.seenLog, required: false },
   { name: 'marker', path: '.jobvault', schema: s.vaultMarker, required: true },
 ]
 
@@ -40,6 +39,8 @@ export const allowedExtras: RegExp[] = [
   /^resumes\/CV-\d{4,}\/(?!resume\.json$)[^/]+$/, // 이력서 원본 파일(resume.json은 규격 검사를 받는다)
   /^\.history\//, // 서버가 남기는 이전 판
   /^inbox\/[^/]+\.json$/, // 수집기(scripts/collect.ts)가 읽어 둔 공고 상세의 대기열. jv job add나 jv seen add가 지운다
+  /^seen\.jsonl$/, // 보고 뺀 공고(한 줄에 하나). 줄마다 검사는 check 가 따로 한다
+  /^seen\.json$/, // 예전 판의 보고 뺀 공고. 서버를 켜거나 다음에 쓸 때 seen.jsonl 로 옮겨진다
   /^\.lock$/, // 쓰기 잠금
   /(^|\/)\.DS_Store$/,
 ]

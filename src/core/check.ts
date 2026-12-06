@@ -1,4 +1,5 @@
 // data/ 전체를 검사한다. 스킬이 무엇을 시켰든, 맞고 틀림은 여기서 정한다.
+import { readSeenItems, SEEN_FILE } from './seenStore.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { z } from 'zod'
@@ -112,6 +113,11 @@ export function check(root: string, opts: CheckOptions = {}): CheckResult {
     if (single.required && !files.includes(single.path)) {
       issues.push({ level: 'error', file: single.path, path: '', message: '꼭 있어야 하는 파일이 없습니다', hint: 'pnpm jv init 을 다시 실행하세요' })
     }
+  }
+
+  if (files.includes(SEEN_FILE)) {
+    const { bad } = readSeenItems(root)
+    if (bad.length > 0) issues.push({ level: 'warning', file: SEEN_FILE, path: '', message: `읽을 수 없는 줄이 있습니다(${bad.slice(0, 5).join(', ')}번 줄${bad.length > 5 ? ' 외' : ''})`, hint: '그 줄은 건너뜁니다. 다음에 공고를 뺄 때 파일이 다시 정리됩니다' })
   }
 
   issues.push(...crossChecks(root, loaded))

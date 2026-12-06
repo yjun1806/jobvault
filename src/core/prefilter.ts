@@ -1,5 +1,5 @@
 // 공고 고르기 앞의 기계 거르기. 찾는 조건과 분명히 어긋나는 것만 뺀다(애매하면 남겨 에이전트가 본다).
-// 마감, 고용 형태(계약직, 인턴 등), 경력 하한이 조건의 최대보다 큰 것. 빠진 공고는 seen.json 에 남아 다음 실행에 다시 읽지 않는다
+// 마감, 고용 형태(계약직, 인턴 등), 경력 하한이 조건의 최대보다 큰 것. 빠진 공고는 seen.jsonl 에 남아 다음 실행에 다시 읽지 않는다
 import { listInbox, inboxDetail } from './inbox.ts'
 import { addSeen } from './seen.ts'
 import { abs, readJson } from './store.ts'
