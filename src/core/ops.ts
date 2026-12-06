@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
 import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
-import { normalizeUrl, normalizeTitle, similarTitles } from './normalize.ts'
+import { normalizeUrl, sameTitle as sameJobTitle, similarTitles } from './normalize.ts'
 import { changedLabels, fingerprint } from './refresh.ts'
 import { removeFromInbox, inboxDetail } from './inbox.ts'
 
@@ -165,9 +165,10 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
     const read = inboxDetail(root, inp.source.url)
     const newSource: s.JobSource = { ...inp.source, foundAt: t, lastSeenAt: t, open: true, checkedAt: read ? (read.collectedAt || t) : null, fingerprint: read ? fingerprint(read.detail) : null, failures: 0 }
     const sameCompany = jobs.filter((j) => j.companyId === inp.companyId)
+    const companyName = (readJson(abs(root, `companies/${inp.companyId}.json`)) as { name?: string }).name ?? ''
 
     // 2. 같은 회사, 같은 직무명 → 출처만 더한다
-    const sameTitle = sameCompany.find((j) => normalizeTitle(j.title) === normalizeTitle(inp.title))
+    const sameTitle = sameCompany.find((j) => sameJobTitle(j.title, inp.title, companyName))
     if (sameTitle) {
       const merged = {
         ...sameTitle,
@@ -187,7 +188,7 @@ function addJobInner(root: string, input: unknown, by: string): AddJobResult {
     }
 
     // 3. 같은 회사, 비슷한 직무명 → 새로 만들되 중복 후보로 표시한다. 합칠지는 사람이 정한다
-    const similar = sameCompany.filter((j) => similarTitles(j.title, inp.title)).map((j) => j.id)
+    const similar = sameCompany.filter((j) => similarTitles(j.title, inp.title, companyName)).map((j) => j.id)
     const id = `J-${pad4(nextNumber(root, 'jobs', /^J-(\d{4,})\.json$/))}`
     const { companyName: _n, source: _s, ...fields } = inp
     const fresh = {

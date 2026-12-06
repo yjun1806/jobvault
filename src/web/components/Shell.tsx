@@ -7,16 +7,20 @@ import { href } from '../lib/router.ts'
 import brandMark from '../favicon.svg'
 import type { VaultState } from '../lib/types.ts'
 
-type NavItem = { page: string; label: string; icon: Icon; count?: number; group: 1 | 2 }
+// count: 새로 볼 것(강조 배지). total: 들어 있는 수(옅은 숫자)
+type NavItem = { page: string; label: string; icon: Icon; count?: number; total?: number; group: 1 | 2 }
 
 export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
   const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && j.triage === 'new').length : 0
+  const liveApps = state ? Object.values(state.applications).filter((a) => !a.result).length : 0
+  const resumes = state ? Object.keys(state.resumes).length : 0
+  const companies = state ? Object.keys(state.companies).length : 0
   const nav: NavItem[] = [
     { page: 'today', label: '오늘', icon: House, group: 1 },
     { page: 'jobs', label: '공고', icon: MagnifyingGlass, count: newJobs, group: 1 },
-    { page: 'applications', label: '지원', icon: Kanban, group: 1 },
-    { page: 'resumes', label: '이력서', icon: FileText, group: 1 },
-    { page: 'companies', label: '회사', icon: Buildings, group: 1 },
+    { page: 'applications', label: '지원', icon: Kanban, total: liveApps, group: 1 },
+    { page: 'resumes', label: '이력서', icon: FileText, total: resumes, group: 1 },
+    { page: 'companies', label: '회사', icon: Buildings, total: companies, group: 1 },
     { page: 'sources', label: '조사 설정', icon: GearSix, group: 2 },
     { page: 'profile', label: '찾는 조건', icon: Sliders, group: 2 },
   ]
@@ -32,7 +36,7 @@ export function Shell({ page, title, state, live, dock, children }: { page: stri
             <a className="ui-sidebar__item" href={href(n.page)} aria-current={current ? 'page' : undefined}>
               <n.icon size={20} weight={current ? 'fill' : 'regular'} aria-hidden />
               <span className="ui-sidebar__label">{n.label}</span>
-              {n.count ? <span className="ui-badge ui-badge--count">{n.count}</span> : null}
+              {n.count ? <span className="ui-badge ui-badge--count">{n.count}</span> : n.total ? <span className="ui-sidebar__count">{n.total}</span> : null}
             </a>
           </li>
         )

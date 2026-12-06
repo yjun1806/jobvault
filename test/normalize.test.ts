@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeUrl, normalizeTitle, similarTitles } from '../src/core/normalize.ts'
+import { normalizeUrl, normalizeTitle, similarTitles, sameTitle } from '../src/core/normalize.ts'
 
 describe('normalizeUrl', () => {
   it('추적용 쿼리, www, 끝 슬래시, #을 걷어 낸다', () => {
@@ -41,5 +41,23 @@ describe('similarTitles', () => {
   })
   it('빈 직무명은 비슷하지 않다', () => {
     expect(similarTitles('[경력]', '프론트엔드 개발자')).toBe(false)
+  })
+})
+
+describe('괄호 안 팀, 직군으로 같은 공고 가르기', () => {
+  it('팀이나 직군이 다르면 같은 공고로 합치지 않고 후보로도 올리지 않는다', () => {
+    expect(sameTitle('[운영솔루션실]Product Engineer', '[탐색플랫폼실]Product Engineer', '한국신용데이터')).toBe(false)
+    expect(similarTitles('[운영솔루션실]Product Engineer', '[탐색플랫폼실]Product Engineer', '한국신용데이터')).toBe(false)
+    expect(sameTitle('Software Engineer(Backend based)', 'Software Engineer (Frontend Based)', '메이크스타')).toBe(false)
+  })
+  it('한쪽에만 붙은 회사 이름, 서비스 이름, 연차는 막지 않는다', () => {
+    expect(sameTitle('[롯데이노베이트] 웹서비스 개발(SI 2팀)', '웹서비스 개발 (SI 2팀)', '롯데이노베이트')).toBe(true)
+    expect(sameTitle('[토스] Node.js Developer (자동화)', 'Node.js Developer (자동화)', '비바리퍼블리카')).toBe(true)
+  })
+  it('SWE 줄임말을 푼다', () => {
+    expect(sameTitle('Software Engineer (Frontend Based)', 'SWE (Frontend Based)', '메이크스타')).toBe(true)
+  })
+  it('직무명을 괄호에 넣은 홍보형 제목은 후보로 올린다', () => {
+    expect(similarTitles('Product Engineer(3~5년차)', '커머스를 혁신할 5번째 팀원을 찾습니다(Product Engineer)', '팀매버릭스')).toBe(true)
   })
 })

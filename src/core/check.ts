@@ -5,7 +5,7 @@ import type { z } from 'zod'
 import { collections, singles, allowedExtras, resumeFile } from '../shared/layout.ts'
 import * as s from '../shared/schema/index.ts'
 import { walk, formatJson } from './store.ts'
-import { normalizeUrl, normalizeTitle } from './normalize.ts'
+import { normalizeUrl, sameTitle } from './normalize.ts'
 
 export type Issue = {
   level: 'error' | 'warning'
@@ -181,7 +181,7 @@ function crossChecks(root: string, loaded: Loaded[]): Issue[] {
       const a = live[i]!
       const b = live[k]!
       if (a.d.companyId !== b.d.companyId) continue
-      if (normalizeTitle(a.d.title) !== normalizeTitle(b.d.title)) continue
+      if (!sameTitle(a.d.title, b.d.title, companies.find((c) => c.d.id === a.d.companyId)?.d.name ?? '')) continue
       const known = a.d.possibleDuplicateOf.includes(b.d.id) || b.d.possibleDuplicateOf.includes(a.d.id)
       if (!known) {
         out.push({ level: 'warning', file: b.file, path: 'title', message: `같은 회사의 같은 직무명 공고 ${a.d.id}가 따로 있습니다`, hint: `같은 공고면 pnpm jv job merge ${a.d.id} ${b.d.id}` })
