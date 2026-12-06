@@ -46,7 +46,10 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
     if (step !== 4 || seeded || skills === null) return
     setSeeded(true)
     if (anyOn) return
-    const pick = sourceSkills.filter((s) => !s.needs.includes('login')).slice(0, 3)
+    // 공고가 많은 곳부터. 신입이면 신입과 인턴 공고가 많은 링커리어를 넣는다
+    const prefer = state.singles.me?.stage === 'new' ? ['source-wanted', 'source-saramin', 'source-linkareer'] : ['source-wanted', 'source-saramin', 'source-jumpit']
+    const open = sourceSkills.filter((s) => !s.needs.includes('login'))
+    const pick = [...open.filter((s) => prefer.includes(s.name)), ...open.filter((s) => !prefer.includes(s.name))].slice(0, 3)
     void Promise.all(pick.map((s) => api.setSource(s.name, true)))
   }, [step, skills]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -117,8 +120,8 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
               <Head
                 title="이력서가 있으면 올려 주세요"
                 text={chosen
-                  ? `올리면 ${chosen.label}가 바로 읽고 이름, 경력, 기술, 프로젝트를 채웁니다. 아직 없으면 건너뛰고 다음 단계에서 직접 적으면 됩니다. 이력서는 나중에 찾는 조건 화면에서 올려도 됩니다.`
-                  : '아직 없으면 건너뛰어도 됩니다. 에이전트가 없어서 지금 올리면 파일만 보관하고, 나중에 찾는 조건 화면에서 읽게 할 수 있습니다.'} />
+                  ? `올리면 ${chosen.label}가 바로 읽고 이름, 경력, 기술, 프로젝트를 채웁니다. 아직 없으면 건너뛰고 다음 단계에서 직접 적으면 됩니다. 이력서는 나중에 이력서 화면에서 올려도 됩니다.`
+                  : '아직 없으면 건너뛰어도 됩니다. 에이전트가 없어서 지금 올리면 파일만 보관하고, 나중에 이력서 화면에서 읽게 할 수 있습니다.'} />
               {run ? <><AnalyzeStatus status={run.status} errors={run.errors} /><RunLog runId={run.id} running={run.status === 'running'} /></> : (
                 <ResumeUploadBox firstTime submitLabel={chosen ? '올리고 읽기' : '올리기'} onUploaded={() => { if (chosen) analyze() }} />
               )}
@@ -141,7 +144,7 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
           {step === 3 ? (
             <>
               <Head title="어떤 공고를 찾을까요?" text="에이전트는 이 조건으로 공고를 찾고 적합도를 매깁니다. 나중에 찾는 조건 화면에서 바꿀 수 있습니다." />
-              <PreferencesForm prefs={state.singles.preferences} me={state.singles.me} onSaved={next} onBack={prev} submitLabel="저장하고 조사할 곳 고르기" />
+              <PreferencesForm key={state.singles.preferences ? 'saved' : state.singles.me?.updatedAt ?? 'no-me'} prefs={state.singles.preferences} me={state.singles.me} onSaved={next} onBack={prev} submitLabel="저장하고 조사할 곳 고르기" />
             </>
           ) : null}
           {step === 4 ? (
