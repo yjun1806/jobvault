@@ -117,7 +117,12 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
                   <tr key={a.id}>
                     <td><a className="app-link" href={href('applications', a.id)}><span className="ui-table__primary">{coName(a.companyId)}</span><span className="ui-table__sub">{a.title}</span></a></td>
                     <td><Badge tone={t.tone}>{t.text}</Badge></td>
-                    <td>{resumeLabel(a) ?? <span className="app-muted">—</span>}</td>
+                    <td>{(() => {
+                      const rid = a.documents.find((d) => d.kind === 'resume')?.resumeId
+                      const label = resumeLabel(a)
+                      if (!label) return <span className="app-muted">안 붙임</span>
+                      return rid ? <a className="app-link" href={href('resumes', rid)}>{label}</a> : label
+                    })()}</td>
                     <td>{monthDay(a.appliedAt)}</td>
                     <td>{a.next ? `${a.next.due ? `${monthDay(a.next.due)} ` : ''}${a.next.what}` : <span className="app-muted">—</span>}</td>
                   </tr>

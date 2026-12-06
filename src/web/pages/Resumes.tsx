@@ -1,18 +1,28 @@
 // 이력서: 올린 판과, 그 판으로 낸 지원을 함께 본다.
 // 이 사이트는 이력서를 만들거나 고치는 곳이 아니다. 「어느 판을 어디에 냈나」를 남기고, 기본 판을 적합도 재료로 쓴다
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileText, UploadSimple } from '@phosphor-icons/react'
 import { ResumeUploadBox } from './ProfileParts.tsx'
 import { useRunAgent } from '../components/Run.tsx'
-import { Badge, Empty } from '../components/ui.tsx'
+import { Badge, Empty, Section } from '../components/ui.tsx'
+import { Select, useSave, SaveStatus } from '../components/forms.tsx'
+import { api } from '../lib/api.ts'
+import { todayIso } from '../lib/format.ts'
 import { monthDay } from '../lib/format.ts'
 import { stageLabel, stageTone, outcomeLabel, outcomeTone } from '../lib/labels.ts'
 import type { Application, Resume, VaultState } from '../lib/types.ts'
 
-export function Resumes({ state }: { state: VaultState }) {
+export function Resumes({ state, selectedId }: { state: VaultState; selectedId?: string | null }) {
   const run = useRunAgent()
   const resumes = Object.values(state.resumes).sort((a, b) => b.date.localeCompare(a.date))
   const hasSource = resumes.some((r) => r.isSource)
+  // 지원했는데 이력서를 안 붙인 것: 여기서 바로 고른다
+  const loose = Object.values(state.applications).filter((a) => a.appliedAt && !a.documents.some((d) => d.kind === 'resume'))
+    .sort((a, b) => (b.appliedAt ?? '').localeCompare(a.appliedAt ?? ''))
+  // 다른 화면의 이력서 이름을 눌러 왔으면 그 판으로 내린다
+  useEffect(() => {
+    if (selectedId) document.getElementById(`cv-${selectedId}`)?.closest('section')?.scrollIntoView({ block: 'start' })
+  }, [selectedId])
   return (
     <>
       <div className="app-head">
@@ -26,19 +36,26 @@ export function Resumes({ state }: { state: VaultState }) {
       </div>
       {resumes.length === 0
         ? <Empty icon={FileText} title="올린 이력서가 없습니다" text="지원할 때 어느 판을 냈는지 남기려면 올려 두세요. 기본 판은 적합도를 매길 때 이력으로 읽습니다." />
-        : <div className="app-cv-list">{resumes.map((r) => <ResumeCard key={r.id} r={r} state={state} />)}</div>}
+        : <>
+          {loose.length ? (
+            <Section title={`이력서를 안 붙인 지원 ${loose.length}건`} desc="어느 판을 냈는지 고르면 바로 붙습니다.">
+              <ul className="app-cv__apps">{loose.map((a) => <LooseRow key={a.id} a={a} state={state} resumes={resumes} />)}</ul>
+            </Section>
+          ) : null}
+          <div className="app-cv-list">{resumes.map((r) => <ResumeCard key={r.id} r={r} state={state} current={r.id === selectedId} />)}</div>
+        </>}
     </>
   )
 }
 
-function ResumeCard({ r, state }: { r: Resume; state: VaultState }) {
+function ResumeCard({ r, state, current }: { r: Resume; state: VaultState; current?: boolean }) {
   // 이 판을 낸 지원: 서류 목록에 이 판이 붙은 것. 낸 날 최근 순
   const apps = Object.values(state.applications)
     .flatMap((a) => a.documents.filter((d) => d.resumeId === r.id).map((d) => ({ a, at: d.submittedAt })))
     .sort((x, y) => y.at.localeCompare(x.at))
   const live = apps.filter(({ a }) => !a.result).length
   return (
-    <section className="app-cv" aria-labelledby={`cv-${r.id}`}>
+    <section className="app-cv" aria-labelledby={`cv-${r.id}`} data-current={current ? 'true' : undefined}>
       <header className="app-cv__head">
         <div className="app-cv__title">
           <h3 id={`cv-${r.id}`} className="ui-heading ui-heading--3">{r.label}</h3>
@@ -71,6 +88,20 @@ function AppRow({ a, at, state }: { a: Application; at: string; state: VaultStat
           ? <Badge tone={outcomeTone[a.result.outcome]}>{outcomeLabel[a.result.outcome]}</Badge>
           : <Badge tone={stageTone[a.stage]}>{stageLabel[a.stage]}</Badge>}
       </a>
+    </li>
+  )
+}
+
+function LooseRow({ a, state, resumes }: { a: Application; state: VaultState; resumes: Resume[] }) {
+  const save = useSave()
+  const company = state.companies[a.companyId]?.name ?? a.companyId
+  return (
+    <li className="app-cv__loose">
+      <a className="app-cv__app-name" href={`#/applications/${a.id}`}><strong>{company}</strong><span>{a.title}</span></a>
+      <span className="app-cv__app-date">{monthDay(a.appliedAt)} 지원</span>
+      <Select label="낸 이력서" value="" onChange={(id) => { if (id) void save.run(() => api.attachResume(a.id, id, a.appliedAt ?? todayIso()), '이력서를 붙였습니다') }}
+        options={[['', '고르세요'], ...resumes.map((r): [string, string] => [r.id, `${r.label} (${monthDay(r.date)} 판)`])]} />
+      <SaveStatus state={save.state} />
     </li>
   )
 }

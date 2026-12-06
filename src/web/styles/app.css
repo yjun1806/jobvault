@@ -189,6 +189,11 @@
   .app-cv__app-name { display: flex; gap: var(--space-8); min-width: 0; }
   .app-cv__app-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
   .app-cv__app-name strong { flex: none; font-weight: 600; }
+  .app-cv[data-current='true'] .app-cv__title h3 { color: var(--accent-text); }
+  .app-cv__loose { display: grid; grid-template-columns: minmax(0, 1fr) 80px minmax(180px, 240px) auto; align-items: end; gap: var(--space-16); padding: var(--space-10) var(--space-16); }
+  .app-cv__loose .app-cv__app-name { align-self: center; color: inherit; text-decoration: none; }
+  .app-cv__loose .app-cv__app-date { align-self: center; }
+  @media (max-width: 600px) { .app-cv__loose { grid-template-columns: minmax(0, 1fr); } }
   .app-cv__app-date { color: var(--text-3); font-size: 13px; text-align: right; }
   @media (max-width: 600px) { .app-cv__app { grid-template-columns: minmax(0, 1fr) auto; } .app-cv__app-date { display: none; } .app-cv__app-name { flex-direction: column; gap: 0; } }
   /* 에이전트 실행 기록 */

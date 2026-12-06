@@ -27,6 +27,7 @@ export const api = {
   addApplication: (body: Record<string, unknown>) => call<{ id: string }>('POST', '/api/applications', body),
   patchApplication: (id: string, patch: Record<string, unknown>) => call('PATCH', `/api/applications/${id}`, patch),
   attachResume: (id: string, resumeId: string, submittedAt: string) => call('POST', `/api/applications/${id}/resume`, { resumeId, submittedAt }),
+  removeDocument: (id: string, index: number) => call('DELETE', `/api/applications/${id}/documents/${index}`),
   addDocument: (id: string, form: FormData) => call('POST', `/api/applications/${id}/documents`, form),
   putSingle: (name: string, body: Record<string, unknown>) => call('PUT', `/api/singles/${name}`, body),
   addResume: (form: FormData) => call<{ id: string }>('POST', '/api/resumes', form),

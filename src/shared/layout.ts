@@ -36,6 +36,7 @@ export const singles: { name: string; path: string; schema: z.ZodType; required:
 export const allowedExtras: RegExp[] = [
   /^runs\/RUN-\d{8}-\d{6}(-\d+)?\.log$/, // 실행 로그
   /^applications\/A-\d{4,}\/[^/]+$/, // 낸 서류 사본
+  /^applications\/A-\d{4,}\/_removed\/[^/]+$/, // 낸 서류에서 뺀 사본(지우지 않고 둔다)
   /^resumes\/CV-\d{4,}\/(?!resume\.json$)[^/]+$/, // 이력서 원본 파일(resume.json은 규격 검사를 받는다)
   /^\.history\//, // 서버가 남기는 이전 판
   /^inbox\/[^/]+\.json$/, // 수집기(scripts/collect.ts)가 읽어 둔 공고 상세의 대기열. jv job add나 jv seen add가 지운다

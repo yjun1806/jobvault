@@ -78,6 +78,10 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
     ops.attachResume(root, c.req.param('id'), String(resumeId), typeof submittedAt === 'string' ? submittedAt : today(), BY)
     return c.json({ ok: true })
   })
+  app.delete('/api/applications/:id/documents/:index', (c) => {
+    ops.removeAppDocument(root, c.req.param('id'), Number(c.req.param('index')), BY)
+    return c.json({ ok: true })
+  })
   app.post('/api/applications/:id/documents', async (c) => {
     const { fields, file } = await fileFrom(c)
     const kind = (['portfolio', 'cover-letter', 'answer', 'other', 'resume'] as const).find((k) => k === fields.kind) ?? 'other'

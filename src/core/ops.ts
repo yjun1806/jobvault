@@ -1,5 +1,5 @@
 // jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
-import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
+import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
@@ -289,12 +289,21 @@ export function addApplication(root: string, input: unknown, by: string): { id: 
 
 export function setApplication(root: string, id: string, patch: unknown, by: string): void {
   const p = validate(patchSchema, patch, '지원 패치')
-  withLock(root, () => {
+  const changed = withLock(root, () => {
     const path = abs(root, `applications/${validate(s.applicationId, id, '지원 id')}.json`)
     if (!existsSync(path)) throw new ValidationError('지원', [{ path: 'id', message: `지원 ${id}가 없습니다` }])
     const current = validate(s.application, readJson(path), `applications/${id}.json`)
-    writeJsonAtomic(path, validate(s.application, touch(applyPatch(current, p), by), '지원'))
+    const next = validate(s.application, touch(applyPatch(current, p), by), '지원')
+    writeJsonAtomic(path, next)
+    return { current, next }
   })
+  // 처음 지원함으로 바뀌었는데 낸 이력서가 없고, 올린 판이 하나뿐이면 그 판을 붙인다(고를 것이 없다).
+  // 판이 여럿이면 짐작하지 않는다. 이력서 화면의 「이력서를 안 붙인 지원」에서 고른다
+  const { current, next } = changed
+  if (!current.appliedAt && next.appliedAt && !next.documents.some((d) => d.kind === 'resume')) {
+    const ids = existsSync(abs(root, 'resumes')) ? readdirSync(abs(root, 'resumes')).filter((d) => /^CV-\d{4,}$/.test(d) && existsSync(abs(root, `resumes/${d}/resume.json`))) : []
+    if (ids.length === 1) attachResume(root, id, ids[0]!, next.appliedAt, by)
+  }
 }
 
 // ---------------------------------------------------------------- 실행 기록
@@ -524,6 +533,28 @@ export function attachResume(root: string, appId: string, resumeId: string, subm
     const doc = { kind: 'resume' as const, label: cv.label, resumeId, file: copied, submittedAt }
     const documents = [...app.documents.filter((d) => !(d.kind === 'resume' && d.resumeId === resumeId)), doc]
     writeJsonAtomic(appPath, validate(s.application, touch({ ...app, documents }, by), '지원'))
+  })
+}
+
+// 낸 서류 하나를 뺀다(잘못 붙였을 때). 사본 파일은 지우지 않고 지원 폴더의 _removed/ 로 옮겨 둔다
+export function removeAppDocument(root: string, appId: string, index: number, by: string): void {
+  withLock(root, () => {
+    const appPath = abs(root, `applications/${validate(s.applicationId, appId, '지원 id')}.json`)
+    if (!existsSync(appPath)) throw new ValidationError('서류 빼기', [{ path: '', message: '지원 기록이 없습니다' }])
+    const app = validate(s.application, readJson(appPath), appId)
+    const doc = app.documents[index]
+    if (!Number.isInteger(index) || !doc) throw new ValidationError('서류 빼기', [{ path: 'index', message: '그 서류가 없습니다' }])
+    if (doc.file) {
+      const dir = abs(root, `applications/${appId}`)
+      const from = join(dir, doc.file)
+      if (existsSync(from)) {
+        mkdirSync(join(dir, '_removed'), { recursive: true })
+        renameSync(from, join(dir, '_removed', `${Date.now()}-${doc.file}`))
+      }
+    }
+    const documents = app.documents.filter((_, i) => i !== index)
+    const events = [...app.events, { at: nowIso(), title: `낸 서류에서 뺐다: ${doc.label}`, note: '', tone: 'neutral' as const }]
+    writeJsonAtomic(appPath, validate(s.application, touch({ ...app, documents, events }, by), '지원'))
   })
 }
 

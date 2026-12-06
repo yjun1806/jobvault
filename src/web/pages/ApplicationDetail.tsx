@@ -142,7 +142,6 @@ function NextUp({ next }: { next: NonNullable<Application['next']> }) {
 
 function Documents({ app, state }: { app: Application; state: VaultState }) {
   const resumes = Object.values(state.resumes).sort((a, b) => b.date.localeCompare(a.date))
-  const [pick, setPick] = useState(resumes[0]?.id ?? '')
   const [docFile, setDocFile] = useState<File | null>(null)
   const [docKind, setDocKind] = useState<'portfolio' | 'cover-letter' | 'answer' | 'other'>('portfolio')
   const attach = useSave()
@@ -154,19 +153,18 @@ function Documents({ app, state }: { app: Application; state: VaultState }) {
           {app.documents.map((d, i) => (
             <li key={i}>
               {d.kind === 'resume' ? <FileText size={18} aria-hidden /> : d.kind === 'portfolio' ? <Folder size={18} aria-hidden /> : <NotePencil size={18} aria-hidden />}
-              <span className="app-docs__name">{d.label}</span>
+              {d.resumeId ? <a className="app-docs__name" href={href('resumes', d.resumeId)}>{d.label}</a> : <span className="app-docs__name">{d.label}</span>}
               <span className="app-docs__at">{monthDay(d.submittedAt)}</span>
               {d.file ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={`/api/files/applications/${app.id}/${encodeURIComponent(d.file)}`} target="_blank" rel="noreferrer">열기</a> : null}
+              <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-label={`${d.label} 빼기`} onClick={() => void attach.run(() => api.removeDocument(app.id, i), d.kind === 'resume' ? '이력서를 뺐습니다. 다시 고를 수 있습니다' : '서류를 뺐습니다')}>빼기</button>
             </li>
           ))}
         </ul>
       )}
       <div className="app-toolbar" style={{ alignItems: 'flex-end' }}>
         {resumes.length > 0 && !hasResume ? (
-          <>
-            <div style={{ flex: '1 1 220px' }}><Select label="낸 이력서" value={pick} onChange={setPick} options={resumes.map((r) => [r.id, `${r.label} (${monthDay(r.date)} 판)`])} /></div>
-            <button type="button" className="ui-btn ui-btn--secondary" onClick={() => void attach.run(() => api.attachResume(app.id, pick, app.appliedAt ?? todayIso()), '이력서 사본을 붙였습니다')}><Plus size={16} aria-hidden />이력서 붙이기</button>
-          </>
+          // 고르는 순간 붙인다. 미리 골라 둔 값이 있으면 이미 붙은 것으로 오해한다
+          <div style={{ flex: '1 1 220px' }}><Select label="낸 이력서(고르면 바로 붙습니다)" value="" onChange={(id) => { if (id) void attach.run(() => api.attachResume(app.id, id, app.appliedAt ?? todayIso()), '이력서 사본을 붙였습니다') }} options={[['', '아직 안 붙임'], ...resumes.map((r): [string, string] => [r.id, `${r.label} (${monthDay(r.date)} 판)`])]} /></div>
         ) : null}
         <div style={{ width: 150 }}><Select label="다른 서류" value={docKind} onChange={setDocKind} options={[['portfolio', '포트폴리오'], ['cover-letter', '자기소개서'], ['answer', '지원서 답변'], ['other', '기타']]} /></div>
         <label className="ui-btn ui-btn--secondary app-filepick"><input type="file" className="ui-sr-only" onChange={(e) => setDocFile(e.target.files?.[0] ?? null)} /><Paperclip size={16} aria-hidden /><span className="app-filepick__name">{docFile ? docFile.name : '파일 고르기'}</span></label>

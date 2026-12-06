@@ -71,7 +71,7 @@ function App() {
   else if (page === 'applications') body = <Applications state={store.state} fresh={fresh} />
   else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
   else if (page === 'profile') body = <Profile state={store.state} />
-  else if (page === 'resumes') body = <Resumes state={store.state} />
+  else if (page === 'resumes') body = <Resumes state={store.state} selectedId={route.id} />
   else if (page === 'sources') body = <Sources state={store.state} />
   else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
 
