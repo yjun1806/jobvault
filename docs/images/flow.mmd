@@ -1,0 +1,29 @@
+swimlane-beta LR
+  subgraph me[나]
+    start([새 공고 찾기]) 
+    pick{관심? 보류? 제외?}
+    apply([원문에서 지원])
+    board[지원 단계 관리<br>서류, 면접, 결과]
+  end
+  subgraph script[jobvault 스크립트]
+    read[사이트 읽기]
+    filter[조건 밖 공고 빼기<br>마감, 고용 형태, 경력]
+    save[(data/ JSON)]
+  end
+  subgraph browser[ego lite 브라우저]
+    sites[채용 사이트<br>블라인드, 잡플래닛<br>네이버 지도]
+  end
+  subgraph agent[Claude Code / Codex]
+    fit[적합도와 근거]
+    company[회사 조사<br>평판, 성장성, 출퇴근]
+  end
+  start --> read
+  read --> sites
+  sites --> filter
+  filter --> fit
+  fit --> company
+  company --> save
+  save --> pick
+  pick -->|관심| apply
+  apply --> board
+  board --> save
