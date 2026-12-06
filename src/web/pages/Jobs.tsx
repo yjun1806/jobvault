@@ -7,11 +7,11 @@ import { Drawer, DSection, PeekLink, DecisionStrip, usePeek } from '../component
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus } from '../components/forms.tsx'
 import { todayIso } from '../lib/format.ts'
-import type { Job, VaultState } from '../lib/types.ts'
+import type { Application, Job, VaultState } from '../lib/types.ts'
 import { Badge, Fit, Chips, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
-import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
+import { employmentLabel, outcomeLabel, outcomeTone, remoteLabel, stageLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
 import { Commute } from '../components/CommuteLazy.tsx'
 import { placeLine, stationAccess, routeText } from '../lib/access.ts'
 import { LOW_FIT_BELOW, isLowFit, neighborId, passesFilter, staleJobs, stepId, suggestAvoid, triagePatch, type Triage, type TriageFilter } from '../lib/triage.ts'
@@ -69,6 +69,16 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   const save = useSave()
   const peek = usePeek()
   // 제외 이유를 묻는 동안은 서랍을 그 공고에 둔다. 이유를 고르거나 닫으면 advance로 넘어간다
+  // 이 공고로 만든 지원 기록. 여러 건이면 가장 최근 것
+  const appByJob = useMemo(() => {
+    const m = new Map<string, Application>()
+    for (const a of Object.values(state.applications)) {
+      if (!a.jobId) continue
+      const prev = m.get(a.jobId)
+      if (!prev || (a.updatedAt ?? '') > (prev.updatedAt ?? '')) m.set(a.jobId, a)
+    }
+    return m
+  }, [state.applications])
   const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null; advance: string | null | undefined } | null>(null)
   const [dismissed, setDismissed] = useState(readDismissed)
   const prefs = state.singles.preferences
@@ -147,12 +157,13 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   }, [])
 
   const renderRow = (j: Job) => {
+    const app = appByJob.get(j.id)
     const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
     return (
       <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} data-viewed={j.viewedAt ? 'true' : undefined} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
         <td>
           <a className="app-link" href={href('jobs', j.id)}>
-            <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} /></span>
+            <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} />{app ? <AppMark a={app} /> : null}</span>
             <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
           </a>
         </td>
@@ -424,4 +435,11 @@ function CompanyVerdicts({ c }: { c: VaultState['companies'][string] | undefined
       ))}
     </span>
   )
+}
+
+// 목록 줄의 지원 표시: 준비 중이면 「지원 준비 중」, 그 뒤로는 단계나 결과
+function AppMark({ a }: { a: Application }) {
+  const text = a.result ? `지원 ${outcomeLabel[a.result.outcome]}` : a.stage === 'preparing' ? '지원 준비 중' : a.stage === 'applied' ? '지원함' : `지원 ${stageLabel[a.stage]}`
+  const tone = a.result ? outcomeTone[a.result.outcome] : a.stage === 'preparing' ? 'neutral' : 'info'
+  return <span className="app-appmark"><Badge tone={tone}>{text}</Badge></span>
 }
