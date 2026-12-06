@@ -9,6 +9,8 @@
       "Bash(node scripts/research.ts:*)",
       "Bash(node scripts/collect.ts:*)",
       "Bash(node scripts/refresh.ts:*)",
+      "Bash(node scripts/commute.ts:*)",
+      "Bash(node scripts/heal.ts:*)",
       "Bash(node .agents/skills/*)"
     ],
     "deny": [
