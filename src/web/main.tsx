@@ -25,6 +25,7 @@ import { Companies, CompanyDrawer } from './pages/Companies.tsx'
 import { PeekProvider } from './components/Drawer.tsx'
 import { ApplicationDetail } from './pages/ApplicationDetail.tsx'
 import { Profile } from './pages/Profile.tsx'
+import { Resumes } from './pages/Resumes.tsx'
 import { Sources } from './pages/Sources.tsx'
 import { Onboarding } from './pages/Onboarding.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
@@ -36,7 +37,7 @@ window.addEventListener('vite:preloadError', (e) => {
 })
 
 const TITLES: Record<string, string> = {
-  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', sources: '조사 설정', profile: '찾는 조건',
+  today: '오늘', jobs: '공고', applications: '지원', companies: '회사', sources: '조사 설정', profile: '찾는 조건', resumes: '이력서',
 }
 
 function App() {
@@ -70,6 +71,7 @@ function App() {
   else if (page === 'applications') body = <Applications state={store.state} fresh={fresh} />
   else if (page === 'companies') body = <Companies state={store.state} selectedId={route.id} />
   else if (page === 'profile') body = <Profile state={store.state} />
+  else if (page === 'resumes') body = <Resumes state={store.state} />
   else if (page === 'sources') body = <Sources state={store.state} />
   else body = <Empty icon={Hammer} title={`${TITLES[page]} 화면은 다음 단계에서 열립니다`} />
 
