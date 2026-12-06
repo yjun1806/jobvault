@@ -117,7 +117,7 @@ Windows는 받은 폴더의 `jobvault.cmd`, macOS는 `jobvault.command`를 두 �
 | `jobvault` | 켜고 화면을 엽니다. 이미 켜져 있으면 창만 엽니다 |
 | `jobvault --demo` | 가상 데이터로 둘러봅니다 |
 | `jobvault stop` | 끕니다. 돌던 조사는 「멈춤」으로 남습니다 |
-| `jobvault status` | 켜져 있는지, 주소, 데이터 폴더, 지금 판 |
+| `jobvault status` | 켜져 있는지, 주소, 데이터 폴더, 지금 판(버전) |
 | `jobvault update` | 새 판을 받습니다. 켜져 있었으면 다시 켜고, 열린 창은 스스로 새로고침합니다 |
 | `jobvault autostart on` | 로그인할 때 뒤에서 켜 둡니다(macOS). 터미널 창 없이 브라우저 즐겨찾기(`http://127.0.0.1:4777`)로 들어오고, 「매일 자동으로 찾기」도 이걸로 돕니다 |
 | `jobvault autostart off` | 로그인 때 켜기를 그만둡니다 |

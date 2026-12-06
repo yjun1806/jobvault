@@ -15,6 +15,7 @@ import { say, die } from './cli/say.ts'
 import { prepare, checkNode } from './cli/prepare.ts'
 import { health, running, stop } from './cli/server.ts'
 import * as autostart from './cli/autostart.ts'
+import { readVersion } from '../src/server/version.ts'
 
 const ROOT = process.cwd()
 const { values, positionals } = parseArgs({
@@ -76,7 +77,7 @@ async function cmdStatus() {
   const rev = git(['log', '-1', '--format=%h %cs']).stdout.trim()
   say(h?.app === 'jobvault' ? `켜져 있습니다: ${url}` : '꺼져 있습니다.')
   if (h?.app === 'jobvault') say(`데이터: ${h.root}`)
-  say(`판: ${rev || '알 수 없음'}`)
+  say(`판: ${readVersion(ROOT)}${rev ? ` (${rev})` : ''}`)
   say(`폴더: ${ROOT}`)
   say(`로그인 때 켜기: ${!autostart.supported() ? '이 OS는 아직 안 됩니다' : autostart.isOn() ? `켜짐 (기록: ${autostart.logPath()})` : '꺼짐'}`)
 }
@@ -84,12 +85,14 @@ async function cmdStatus() {
 async function cmdUpdate() {
   checkNode()
   const before = git(['rev-parse', 'HEAD']).stdout.trim()
+  const fromVersion = readVersion(ROOT)
   say('새 판을 받습니다…')
   const pull = spawnSync('git', ['pull', '--ff-only'], { cwd: ROOT, stdio: 'inherit' })
   if (pull.status !== 0) die('받지 못했습니다. 이 폴더에서 고친 파일이 새 판과 겹칠 수 있습니다. git status 로 확인해 주세요. 스킬을 고쳐 쓰려면 .agents/skills.local/ 에 두면 겹치지 않습니다.')
   const after = git(['rev-parse', 'HEAD']).stdout.trim()
   if (before === after) return say('이미 최신입니다.')
-  say(`받았습니다: ${git(['rev-list', '--count', `${before}..${after}`]).stdout.trim()}개 변경`)
+  const toVersion = readVersion(ROOT)
+  say(fromVersion === toVersion ? `받았습니다: ${toVersion}` : `받았습니다: ${fromVersion} → ${toVersion}`)
   const wasUp = (await running(url, ROOT)) === 'jobvault'
   if (wasUp) {
     say('새 판으로 바꾸려고 잠시 끕니다…')
