@@ -11,7 +11,7 @@ import type { Application, Job, VaultState } from '../lib/types.ts'
 import { Badge, Fit, Chips, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format.ts'
-import { employmentLabel, outcomeLabel, outcomeTone, remoteLabel, stageLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
+import { employmentLabel, outcomeLabel, outcomeTone, remoteLabel, stageLabel, triageLabel, verdictText, verdictTone } from '../lib/labels.ts'
 import { Commute } from '../components/CommuteLazy.tsx'
 import { placeLine, stationAccess, routeText } from '../lib/access.ts'
 import { LOW_FIT_BELOW, isLowFit, neighborId, passesFilter, staleJobs, stepId, suggestAvoid, triagePatch, type Triage, type TriageFilter } from '../lib/triage.ts'
@@ -302,7 +302,7 @@ export function JobDrawer({ job, state, onClose, level, onTriage }: { job: Job; 
             ? { k: '마감', v: soon !== null && soon < 0 ? '지남' : soon === 0 ? '오늘' : `${soon}`, unit: soon !== null && soon > 0 ? '일 남음' : undefined, tone: soon !== null && soon <= 7 ? 'warn' : 'none', sub: monthDay(job.deadline.date) }
             : { k: '마감', v: job.deadline.rolling ? '상시' : '—', sub: job.deadline.rolling ? '채용 시 마감' : '적혀 있지 않음' },
           cm ? { k: '출퇴근', v: cm.minutes, unit: '분', tone: limit !== null && cm.minutes > limit ? 'warn' : 'none', sub: stationAccess(company) ?? routeText(cm.route) } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
-          rep && rep.value !== 'unknown' ? { k: '회사 평판', v: verdictLabel[rep.value], tone: rep.value === 'good' ? 'good' : rep.value === 'weak' ? 'bad' : 'none', sub: rep.why } : { k: '회사 평판', v: '—', sub: company?.researchedAt ? '정보 없음' : '아직 조사 전' },
+          rep && rep.value !== 'unknown' ? { k: '회사 평판', v: verdictText('reputation', rep.value), tone: rep.value === 'good' ? 'good' : rep.value === 'weak' ? 'bad' : 'none', sub: rep.why } : { k: '회사 평판', v: '—', sub: company?.researchedAt ? '정보 없음' : '아직 조사 전' },
         ]} />
         {job.fit && (job.fit.reasons.length > 0 || job.fit.gaps.length > 0) ? (
           <div className="app-why">
@@ -337,9 +337,9 @@ export function JobDrawer({ job, state, onClose, level, onTriage }: { job: Job; 
             </div>
             {company.summary ? <p className="app-dnote">{company.summary}</p> : null}
             <div className="app-dco__verdicts">
-              {([['성장성', company.verdicts.growth], ['평판', company.verdicts.reputation], ['복지', company.verdicts.benefits]] as const).map(([k, v]) => (
-                <span key={k} title={v.why || undefined}>{k} <Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge></span>
-              ))}
+              {([['성장성', 'growth'], ['평판', 'reputation'], ['복지', 'benefits']] as const).map(([k, kind]) => { const v = company.verdicts[kind]; return (
+                <span key={k} title={v.why || undefined}>{k} <Badge tone={verdictTone[v.value]}>{verdictText(kind, v.value)}</Badge></span>
+              ) })}
             </div>
             <Commute company={company} state={state} />
           </section>
@@ -423,14 +423,14 @@ function DuplicateAlert({ pairs, coName }: { pairs: (readonly [Job, Job])[]; coN
 // 목록 줄의 회사 판단: 평판과 성장성. 마우스를 올리면 판단 근거가 보인다
 function CompanyVerdicts({ c }: { c: VaultState['companies'][string] | undefined }) {
   if (!c) return <span className="app-muted">—</span>
-  const rows = [['평판', c.verdicts.reputation], ['성장', c.verdicts.growth]] as const
+  const rows = [['평판', c.verdicts.reputation, 'reputation'], ['성장', c.verdicts.growth, 'growth']] as const
   if (rows.every(([, v]) => v.value === 'unknown')) return <span className="app-muted">{c.researchedAt ? '정보 없음' : '조사 전'}</span>
   return (
     <span className="app-coverdict">
-      {rows.map(([k, v]) => (
+      {rows.map(([k, v, kind]) => (
         <span key={k} title={v.why || undefined}>
           <span className="app-coverdict__k">{k}</span>
-          {v.value === 'unknown' ? <span className="app-muted">—</span> : <Badge tone={verdictTone[v.value]}>{verdictLabel[v.value]}</Badge>}
+          {v.value === 'unknown' ? <span className="app-muted">—</span> : <Badge tone={verdictTone[v.value]}>{verdictText(kind, v.value)}</Badge>}
         </span>
       ))}
     </span>

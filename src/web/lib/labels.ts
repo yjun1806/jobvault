@@ -40,6 +40,14 @@ export const outcomeTone: Record<keyof typeof outcomeLabel, Tone> = {
 }
 
 export const verdictLabel = { good: '좋음', ok: '보통', weak: '약함', unknown: '정보 없음' } as const
+// 판단마다 어울리는 낱말이 다르다: 평판은 나쁨, 성장성은 낮음, 복지는 부족
+export type VerdictKind = 'growth' | 'reputation' | 'benefits'
+export const verdictWords: Record<VerdictKind, Record<'good' | 'ok' | 'weak', string>> = {
+  growth: { good: '높음', ok: '보통', weak: '낮음' },
+  reputation: { good: '좋음', ok: '보통', weak: '나쁨' },
+  benefits: { good: '좋음', ok: '보통', weak: '부족' },
+}
+export const verdictText = (kind: VerdictKind, v: keyof typeof verdictLabel) => (v === 'unknown' ? verdictLabel.unknown : verdictWords[kind][v])
 export const verdictTone: Record<keyof typeof verdictLabel, Tone> = { good: 'success', ok: 'warning', weak: 'danger', unknown: 'neutral' }
 
 export const remoteLabel = { none: '출근', hybrid: '일부 재택', remote: '원격 근무', unknown: '—' } as const

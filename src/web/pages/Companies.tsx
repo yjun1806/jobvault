@@ -7,7 +7,7 @@ import { Drawer, DSection, PeekLink, DecisionStrip } from '../components/Drawer.
 import { JobFlags } from '../components/JobFlags.tsx'
 import { href } from '../lib/router.ts'
 import { monthDay, relativeIso } from '../lib/format.ts'
-import { verdictLabel, verdictTone } from '../lib/labels.ts'
+import { verdictText, verdictTone, type VerdictKind } from '../lib/labels.ts'
 import { useRunAgent } from '../components/Run.tsx'
 import { useSkills } from './Sources.tsx'
 import { Commute } from '../components/CommuteLazy.tsx'
@@ -68,8 +68,8 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
                   </td>
                   <td>{jobsOf.get(c.id) ?? 0}건</td>
                   <td className="app-wide-only">{c.commute ? `${c.commute.minutes}분` : '—'}</td>
-                  <td><VerdictBadge v={c.verdicts.reputation.value} /></td>
-                  <td className="app-wide-only"><VerdictBadge v={c.verdicts.growth.value} /></td>
+                  <td><VerdictBadge kind="reputation" v={c.verdicts.reputation.value} /></td>
+                  <td className="app-wide-only"><VerdictBadge kind="growth" v={c.verdicts.growth.value} /></td>
                   <td className="app-wide-only app-muted">{c.researchedAt ? relativeIso(c.researchedAt) : '조사 전'}</td>
                 </tr>
               ))}
@@ -83,8 +83,8 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
   )
 }
 
-function VerdictBadge({ v }: { v: Company['verdicts']['growth']['value'] }) {
-  return v === 'unknown' ? <span className="app-muted">—</span> : <Badge tone={verdictTone[v]}>{verdictLabel[v]}</Badge>
+function VerdictBadge({ kind, v }: { kind: VerdictKind; v: Company['verdicts']['growth']['value'] }) {
+  return v === 'unknown' ? <span className="app-muted">—</span> : <Badge tone={verdictTone[v]}>{verdictText(kind, v)}</Badge>
 }
 
 const RESEARCH_STATUS = { ok: ['success', '조사함'], 'not-found': ['neutral', '찾지 못함'], 'login-required': ['warning', '로그인 필요'], failed: ['danger', '실패'] } as const
@@ -99,7 +99,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
   const skillLabel = (name: string) => skills?.find((s) => s.name === name)?.label ?? name.replace(/^company-/, '')
   const limit = state.singles.preferences?.commute.maxMinutes ?? null
   const tone = (x: Company['verdicts']['growth']['value']) => (x === 'good' ? 'good' : x === 'weak' ? 'bad' : 'none') as 'good' | 'bad' | 'none'
-  const cell = (k: string, x: Company['verdicts']['growth']) => ({ k, v: x.value === 'unknown' ? '—' : verdictLabel[x.value], tone: tone(x.value), sub: x.why || (c.researchedAt ? '근거 없음' : '아직 조사 전') })
+  const cell = (k: string, x: Company['verdicts']['growth'], kind: VerdictKind) => ({ k, v: x.value === 'unknown' ? '—' : verdictText(kind, x.value), tone: tone(x.value), sub: x.why || (c.researchedAt ? '근거 없음' : '아직 조사 전') })
   const facts = ([
     ['설립', c.founded ? `${c.founded}년` : null],
     ['직원', c.size.employees !== null ? `${c.size.employees}명` : null],
@@ -126,7 +126,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
       </header>
       <div className="ui-drawer__body app-dbody">
         <DecisionStrip label="회사 판단" cells={[
-          cell('성장성', v.growth), cell('평판', v.reputation), cell('복지', v.benefits),
+          cell('성장성', v.growth, 'growth'), cell('평판', v.reputation, 'reputation'), cell('복지', v.benefits, 'benefits'),
           c.commute ? { k: '출퇴근', v: c.commute.minutes, unit: '분', tone: limit !== null && c.commute.minutes > limit ? 'warn' : 'none', sub: stationAccess(c) ?? routeText(c.commute.route) } : { k: '출퇴근', v: '—', sub: '아직 재지 않음' },
         ]} />
 
@@ -164,9 +164,9 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
 
         <DSection title="판단 근거">
           <div className="app-why">
-            <Verdict k="성장성" v={v.growth} researched={c.researchedAt !== null} />
-            <Verdict k="평판" v={v.reputation} researched={c.researchedAt !== null} />
-            <Verdict k="복지" v={v.benefits} researched={c.researchedAt !== null} />
+            <Verdict kind="growth" k="성장성" v={v.growth} researched={c.researchedAt !== null} />
+            <Verdict kind="reputation" k="평판" v={v.reputation} researched={c.researchedAt !== null} />
+            <Verdict kind="benefits" k="복지" v={v.benefits} researched={c.researchedAt !== null} />
           </div>
         </DSection>
 
@@ -232,11 +232,11 @@ function Benefits({ c }: { c: Company }) {
 }
 
 // 판단 하나의 전체 근거. 위 판단 띠는 두 줄로 줄여 보이고, 여기서 다 보인다
-function Verdict({ k, v, researched }: { k: string; v: Company['verdicts']['growth']; researched: boolean }) {
+function Verdict({ kind, k, v, researched }: { kind: VerdictKind; k: string; v: Company['verdicts']['growth']; researched: boolean }) {
   const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
   return (
     <section className="app-why__item" aria-label={k}>
-      <div className="app-why__head"><h4 className="app-why__k">{k}</h4><VerdictBadge v={v.value} /></div>
+      <div className="app-why__head"><h4 className="app-why__k">{k}</h4><VerdictBadge kind={kind} v={v.value} /></div>
       <p className="app-why__text">{v.why || (researched ? '근거가 없습니다.' : '아직 조사 전입니다.')}</p>
       {v.sourceUrls.length ? <ul className="app-why__src">{v.sourceUrls.map((u) => <li key={u}><a href={u} target="_blank" rel="noreferrer noopener">{host(u)}</a></li>)}</ul> : null}
     </section>
