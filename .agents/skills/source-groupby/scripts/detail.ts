@@ -8,13 +8,42 @@
 //          "companyUrl":"https://groupby.kr/startups/1286","position":"하드웨어 엔지니어","experienceText":"경력 3년 이하",
 //          "period":null,"notes":"CTO 있음, 사수 있음, 원격근무 없음","stack":["C++",…],
 //          "sections":{"주요업무":["…"],"자격요건":["…"],"우대사항":["…"],"채용절차":["…"]},
-//          "address":"서울 영등포구 영등포로 150 생각공장 당산 A동 412호","datePosted":"2026-12-04","validThrough":null}
+//          "address":"서울 영등포구 영등포로 150 생각공장 당산 A동 412호","datePosted":"2026-12-04","validThrough":null,
+//          "hiringText":"서류 → 대표와 커피챗 → 처우 협의 → 채용","hiringHints":["…"]}
 //   실패: {"ok":false,"step":"open-detail","message":"…"}  종료 코드 1
 //
 // 화면의 글자와 페이지에 박힌 구조화 정보(JSON-LD, 검색엔진용으로 공개한 것)만 읽는다. 내부 API는 부르지 않는다.
+// 전형 절차는 「채용절차」 칸의 글을 hiringText로 담는다. 화면 글에서 전형, 과제, 코딩 테스트, 면접을 말한 줄은 hiringHints로 넘긴다.
 // 사이트 화면이 바뀌면 고장 날 수 있다. 고칠 때는 이 파일을 .agents/skills.local/source-groupby/scripts/ 로 복사해 그쪽을 고친다.
 import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
+
+// 전형 절차. 본문에서 「전형 절차」, 「채용 절차」 같은 제목 줄을 찾아 다음 제목 줄 앞까지를 hiringText로 담는다.
+// 제목 줄이 없으면 「전형절차 : 서류 → 면접」처럼 한 줄로 적힌 것을 담는다.
+// 본문에서 전형, 과제, 코딩 테스트, 면접을 말한 줄은 hiringHints로 넘긴다(원티드 상세와 같은 정규식)
+const HIRING_HINT = /전형|채용\s*절차|과제|코딩\s*테스트|코테|알고리즘|라이브\s*코딩|인적성|역량\s*검사|면접|처우\s*협의|최종\s*합격/
+const HIRING_HEAD = /^((전형|채용|선발)(절차|과정|프로세스|단계)|전형(방법|일정)|hiringprocess|recruitmentprocess)/i
+const OTHER_HEAD = /^(자격요건|지원자격|우대사항|주요업무|담당업무|업무내용|근무조건|근무환경|근무지|복지|혜택|복리후생|유의사항|참고사항|기타|제출서류|접수|지원방법|회사소개|문의)/
+function readHiring(text: string): { hiringText: string; hiringHints: string[] } {
+  const lines = text.split('\n').map((s) => s.trim()).filter(Boolean)
+  const hiringHints = lines.filter((s) => s.length < 200 && HIRING_HINT.test(s)).slice(0, 15)
+  const bare = (s: string) => s.replace(/^\d+[.)]\s*/, '').replace(/^[^가-힣A-Za-z0-9]+|[^가-힣A-Za-z0-9]+$/g, '').replace(/\s+/g, '')
+  // 제목 줄: 짧고, 줄 가운데 쌍점이 없고, 글머리표로 시작하지 않는다. 「3. 전형절차」처럼 번호가 붙을 수 있다
+  const isHead = (s: string) => s.length <= 25 && !/[:：]./.test(s) && !/^[•ㆍ·∙\-*–▪◦○✔✓→>]/.test(s)
+  const start = lines.findIndex((s) => isHead(s) && HIRING_HEAD.test(bare(s)))
+  if (start < 0) {
+    const inline = lines.filter((s) => s.length < 200 && /^[^가-힣A-Za-z0-9]*(전형|채용|선발)\s*(절차|과정|프로세스|단계)\s*[:：]/.test(s))
+    return { hiringText: inline.join('\n'), hiringHints }
+  }
+  const out: string[] = []
+  for (const s of lines.slice(start + 1)) {
+    // 다음 제목 줄에서 멈춘다. 기호나 「4. 」 같은 번호로 시작하는 짧은 줄(「🛎️ 유의사항」, 「[공고상세]」)이나 아는 제목 이름이다
+    if (isHead(s) && !HIRING_HINT.test(s) && (/^([^가-힣A-Za-z0-9\s]|\d+\.\s)/.test(s) || OTHER_HEAD.test(bare(s)))) break
+    out.push(s)
+    if (out.length >= 15) break
+  }
+  return { hiringText: out.join('\n').slice(0, 1500), hiringHints }
+}
 
 const { values } = parseArgs({ options: { id: { type: 'string' }, url: { type: 'string' } } })
 const fail = (step: string, message: string): never => {
@@ -40,7 +69,8 @@ async function main() {
   } catch (e) {
     return { ok: false, step: "open-detail", message: "공고 페이지를 열지 못했습니다: " + String(e && e.message || e).slice(0, 200) };
   }
-  await page.waitForTimeout(1500);
+  // 고정 1.5초 대신 본문 칸 제목(h2)이 그려질 때까지 기다린다. 5초가 넘으면 그대로 읽는다
+  try { await page.waitForSelector("h2", { timeout: 5000 }); } catch {}
   return await page.evaluate((IN) => {
     const clean = (s) => (s || "").replace(/\\s+/g, " ").trim();
     const h1 = document.querySelector("h1");
@@ -90,6 +120,7 @@ async function main() {
       address,
       datePosted: jp.datePosted || null,
       validThrough: jp.validThrough || null,
+      text: (document.querySelector("main") || document.body).innerText.slice(0, 20000),
     };
   }, IN);
 }
@@ -108,6 +139,12 @@ if (!line) {
   console.log(JSON.stringify({ ok: false, step: 'ego-browser', message: '결과를 받지 못했습니다', stderr: (r.stderr ?? '').slice(-600) }))
   process.exit(1)
 }
-const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean }
+const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean; text?: string; sections?: Record<string, string[]> }
+if (result.ok) {
+  const { text, ...rest } = result
+  const out = { ...rest, hiringText: (result.sections?.['채용절차'] ?? []).join('\n'), hiringHints: readHiring(text ?? '').hiringHints }
+  console.log(JSON.stringify(out))
+  process.exit(0)
+}
 console.log(JSON.stringify(result))
 process.exit(result.ok ? 0 : 1)

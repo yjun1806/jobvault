@@ -7,16 +7,46 @@
 //          "title":"…","company":"오픈갤러리","posting":{"datePosted":"2026-12-04","validThrough":"2026-12-07T15:00",
 //          "employmentType":["FULL_TIME","OTHER"],"experience":"경력무관","education":"고졸 이상","address":"…"},
 //          "fields":{"직무":"…","지역":"서울 성동구","급여":"회사내규에 따름","스킬":"CSS Django …","마감일":"…"},
-//          "summary":"화면 위쪽 요약 글","body":"공고 소개 글","bodyImages":0}
+//          "summary":"화면 위쪽 요약 글","body":"공고 소개 글","bodyImages":0,
+//          "hiringText":"서류전형 → 1차 면접 → 최종 합격","hiringHints":["[전형절차]","서류전형 → …"]}
 //   실패: {"ok":false,"step":"read-detail","message":"…"}  종료 코드 1
 //
 // 사람이 보는 순서 그대로다: 공고 화면 위쪽 요약(경력, 고용 형태, 직무, 지역, 급여, 스킬, 접수 기간)을 읽고,
 // 화면 가운데 「공고 소개」 칸의 글을 읽는다. 검색 엔진용으로 화면에 함께 실린 공고 정보(JobPosting)도 같이 담는다.
+// 전형 절차는 따로 된 칸이 없고 「공고 소개」 글 안에 있다. 그 글에서 「전형절차」 같은 제목 아래를 hiringText로,
+// 전형, 과제, 코딩 테스트, 면접을 말한 줄을 hiringHints로 넘긴다. 공고 소개가 그림뿐이면 둘 다 빈다.
 // 헤드헌팅 공고는 「잡코리아 헤드헌팅」 화면으로 따로 열린다. 이때는 headhunting이 true이고 posting이 비며,
 // fields와 summary에 그 화면의 항목(고용형태, 채용 기업정보, 근무조건, 지원자격, 스킬)이 담긴다.
 // 사이트 화면이 바뀌면 고장 날 수 있다. 고칠 때는 이 파일을 .agents/skills.local/source-jobkorea/scripts/ 로 복사해 그쪽을 고친다.
 import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
+
+// 전형 절차. 본문에서 「전형 절차」, 「채용 절차」 같은 제목 줄을 찾아 다음 제목 줄 앞까지를 hiringText로 담는다.
+// 제목 줄이 없으면 「전형절차 : 서류 → 면접」처럼 한 줄로 적힌 것을 담는다.
+// 본문에서 전형, 과제, 코딩 테스트, 면접을 말한 줄은 hiringHints로 넘긴다(원티드 상세와 같은 정규식)
+const HIRING_HINT = /전형|채용\s*절차|과제|코딩\s*테스트|코테|알고리즘|라이브\s*코딩|인적성|역량\s*검사|면접|처우\s*협의|최종\s*합격/
+const HIRING_HEAD = /^((전형|채용|선발)(절차|과정|프로세스|단계)|전형(방법|일정)|hiringprocess|recruitmentprocess)/i
+const OTHER_HEAD = /^(자격요건|지원자격|우대사항|주요업무|담당업무|업무내용|근무조건|근무환경|근무지|복지|혜택|복리후생|유의사항|참고사항|기타|제출서류|접수|지원방법|회사소개|문의)/
+function readHiring(text: string): { hiringText: string; hiringHints: string[] } {
+  const lines = text.split('\n').map((s) => s.trim()).filter(Boolean)
+  const hiringHints = lines.filter((s) => s.length < 200 && HIRING_HINT.test(s)).slice(0, 15)
+  const bare = (s: string) => s.replace(/^\d+[.)]\s*/, '').replace(/^[^가-힣A-Za-z0-9]+|[^가-힣A-Za-z0-9]+$/g, '').replace(/\s+/g, '')
+  // 제목 줄: 짧고, 줄 가운데 쌍점이 없고, 글머리표로 시작하지 않는다. 「3. 전형절차」처럼 번호가 붙을 수 있다
+  const isHead = (s: string) => s.length <= 25 && !/[:：]./.test(s) && !/^[•ㆍ·∙\-*–▪◦○✔✓→>]/.test(s)
+  const start = lines.findIndex((s) => isHead(s) && HIRING_HEAD.test(bare(s)))
+  if (start < 0) {
+    const inline = lines.filter((s) => s.length < 200 && /^[^가-힣A-Za-z0-9]*(전형|채용|선발)\s*(절차|과정|프로세스|단계)\s*[:：]/.test(s))
+    return { hiringText: inline.join('\n'), hiringHints }
+  }
+  const out: string[] = []
+  for (const s of lines.slice(start + 1)) {
+    // 다음 제목 줄에서 멈춘다. 기호나 「4. 」 같은 번호로 시작하는 짧은 줄(「🛎️ 유의사항」, 「[공고상세]」)이나 아는 제목 이름이다
+    if (isHead(s) && !HIRING_HINT.test(s) && (/^([^가-힣A-Za-z0-9\s]|\d+\.\s)/.test(s) || OTHER_HEAD.test(bare(s)))) break
+    out.push(s)
+    if (out.length >= 15) break
+  }
+  return { hiringText: out.join('\n').slice(0, 1500), hiringHints }
+}
 
 const { values } = parseArgs({ options: { id: { type: 'string' }, url: { type: 'string' } } })
 const id = values.id ?? values.url?.match(/GI_Read\/(\d+)/)?.[1]
@@ -101,7 +131,14 @@ const page = task.page("p1");
 const done = async (obj) => { try { await task.finish({ keep: [] }); } catch {} console.log("@@RESULT@@" + JSON.stringify(obj)); };
 try {
   await page.goto(IN.url, { timeout: 40000 });
-  await page.waitForTimeout(4000);
+  // 고정 4초 대신 「공고 소개」 칸 문서까지 다 열릴 때까지 기다린다(칸이 없는 화면은 본 문서만). 8초가 넘으면 그대로 읽는다
+  try {
+    await page.waitForFunction(() => {
+      if (document.readyState !== "complete") return false;
+      const f = [...document.querySelectorAll("iframe")].find((x) => x.title === "공고 소개" || x.title === "상세요강");
+      return !f || (f.contentDocument && f.contentDocument.readyState === "complete");
+    }, undefined, { timeout: 8000 });
+  } catch {}
   const blocked = await page.evaluate(() => /captcha|자동입력 방지|비정상적인 접근/i.test(document.body.innerText));
   if (blocked) { await done({ ok: false, step: "blocked", message: "잡코리아가 자동 접근 확인 화면을 띄웠습니다. 우회하지 말고 멈춥니다", url: IN.url }); }
   else {
@@ -125,6 +162,7 @@ if (!line) {
   console.log(JSON.stringify({ ok: false, step: 'ego-browser', message: '결과를 받지 못했습니다', stderr: (r.stderr ?? '').slice(-600) }))
   process.exit(1)
 }
-const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean }
+const result = JSON.parse(line.slice('@@RESULT@@'.length)) as { ok: boolean; body?: string }
+if (result.ok) Object.assign(result, readHiring(result.body ?? ''))
 console.log(JSON.stringify(result))
 process.exit(result.ok ? 0 : 1)

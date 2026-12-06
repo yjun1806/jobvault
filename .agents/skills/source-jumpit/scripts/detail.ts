@@ -41,7 +41,8 @@ try {
 }
 if (openError) { await done({ ok: false, step: "open-detail", message: "공고를 열지 못했습니다. 지워졌거나 주소가 틀렸을 수 있습니다: " + openError }); }
 else {
-  await page.waitForTimeout(1500);
+  // 고정 1.5초 대신 이름표(dt) 칸이 그려질 때까지 기다린다. 5초가 넘으면 그대로 읽는다
+  try { await page.waitForSelector("dl dt", { timeout: 5000 }); } catch {}
   const raw = await page.evaluate(() => {
     const h1 = document.querySelector("h1");
     const fields = {};

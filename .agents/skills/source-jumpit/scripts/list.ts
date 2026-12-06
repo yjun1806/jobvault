@@ -109,7 +109,6 @@ else {
   else {
   // 거르기 결과가 0건이면 카드가 끝내 안 생긴다. 기다림이 실패해도 아래에서 빈 목록인지 따진다
   try { await page.waitForSelector('a[href^="/position/"]', { timeout: 12000 }); } catch {}
-  await page.waitForTimeout(1500);
   let items = await read();
   let last = -1;
   // 아래로 내리면 카드가 더 붙는다. 사람이 넘기는 속도로 내리고, 더 늘지 않으면 멈춘다

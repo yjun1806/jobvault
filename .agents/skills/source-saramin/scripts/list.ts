@@ -95,7 +95,8 @@ const page = task.page("p1");
 const done = async (obj) => { try { await task.finish({ keep: [] }); } catch {} console.log("@@RESULT@@" + JSON.stringify(obj)); };
 try {
   await page.goto(IN.url, { timeout: 40000 });
-  await page.waitForTimeout(3000);
+  // 고정 3초 대신 공고 줄이 그려질 때까지 기다린다. 결과가 없거나 확인 화면이면 10초 뒤 아래에서 가린다
+  try { await page.waitForSelector(".item_recruit", { timeout: 10000 }); } catch {}
   const blocked = await page.evaluate(() => /captcha|자동입력 방지|비정상적인 접근/i.test(document.body.innerText));
   if (blocked) { await done({ ok: false, step: "blocked", message: "사람인이 자동 접근 확인 화면을 띄웠습니다. 우회하지 말고 멈춥니다", url: IN.url }); }
   else {

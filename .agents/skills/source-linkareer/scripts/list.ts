@@ -50,7 +50,6 @@ async function main() {
       if (n === 1) return { ok: false, step: "open-list", message: "목록 페이지를 열지 못했거나 공고 줄이 보이지 않습니다: " + String(e && e.message || e).slice(0, 200) };
       break;
     }
-    await page.waitForTimeout(1500);
     const rows = await page.evaluate(() => {
       const clean = (s) => (s || "").replace(/\\s+/g, " ").trim();
       const txt = (tr, sel) => clean(tr.querySelector(sel) && tr.querySelector(sel).textContent) || null;
