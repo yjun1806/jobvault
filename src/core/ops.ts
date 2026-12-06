@@ -1,4 +1,5 @@
 // jv가 데이터를 바꾸는 모든 길. 쓰기 전에 규격으로 검사하고, 틀리면 쓰지 않는다.
+import { migrateLegacySeen } from './seenStore.ts'
 import { existsSync, readdirSync, mkdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -490,7 +491,10 @@ export function guessCareersKind(url: string | null): 'greeting' | 'greenhouse' 
 
 export function initVault(root: string): { created: boolean } {
   const marker = join(root, '.jobvault')
-  if (existsSync(marker)) return { created: false }
+  if (existsSync(marker)) {
+    withLock(root, () => migrateLegacySeen(root))
+    return { created: false }
+  }
   writeJsonAtomic(marker, { schemaVersion: s.SCHEMA_VERSION })
   return { created: true }
 }

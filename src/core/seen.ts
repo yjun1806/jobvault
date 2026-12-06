@@ -1,29 +1,28 @@
 // 공고 찾기에서 이미 본 공고를 거른다. 에이전트가 지시문을 빼먹어도 상세를 다시 열지 않도록 코드로 한다.
-// 「본 공고」는 둘이다: jobvault에 이미 있는 공고(jobs/), 보고 뺀 공고(seen.json, 조건이 안 맞거나 마감)
-import { existsSync } from 'node:fs'
+// 「본 공고」는 둘이다: jobvault에 이미 있는 공고(jobs/), 보고 뺀 공고(seen.jsonl, 조건이 안 맞거나 마감)
 import { z } from 'zod'
 import * as s from '../shared/schema/index.ts'
-import { abs, readJson, writeJsonAtomic, withLock, nowIso } from './store.ts'
+import { withLock, nowIso } from './store.ts'
 import { normalizeUrl } from './normalize.ts'
 import { currentPrefsKey } from './prefsKey.ts'
 import { inboxKeys, removeFromInbox } from './inbox.ts'
 import { loadJobs, ValidationError } from './ops.ts'
+import { readSeenItems, appendSeenItems, rewriteSeen, migrateLegacySeen } from './seenStore.ts'
 
 // 뺀 공고를 다시 보는 기간. 공고 내용이나 내 조건이 바뀔 수 있어서다
 export const SEEN_DAYS = 30
 
 export type Known = { url: string; why: 'in-jobvault' | 'queued' | 'mismatch' | 'closed'; id?: string; note?: string }
 
-function readSeen(root: string): s.SeenLog | null {
-  const path = abs(root, 'seen.json')
-  if (!existsSync(path)) return null
-  const r = s.seenLog.safeParse(readJson(path))
-  return r.success ? r.data : null
+// 같은 주소는 뒤 줄이 이긴다
+function latestByKey(items: s.SeenItem[]): Map<string, s.SeenItem> {
+  const m = new Map<string, s.SeenItem>()
+  for (const it of items) { m.delete(it.key); m.set(it.key, it) }
+  return m
 }
 
-
 // 아직 유효한 「뺀 공고」인가: 검색에 쓰는 찾는 조건이 같고, 30일 안에 뺀 것
-function stillValid(item: s.SeenLog['items'][number], currentPrefsAt: string | null, now = Date.now()): boolean {
+function stillValid(item: s.SeenItem, currentPrefsAt: string | null, now = Date.now()): boolean {
   if (item.prefsKey !== currentPrefsAt) return false
   return now - Date.parse(item.at) < SEEN_DAYS * 24 * 60 * 60 * 1000
 }
@@ -39,9 +38,8 @@ export function filterSeen<T extends { url: string }>(root: string, items: T[]):
   const jobs = loadJobs(root)
   const byKey = new Map<string, string>()
   for (const j of jobs) for (const src of j.sources) byKey.set(normalizeUrl(src.url), j.mergedInto ?? j.id)
-  const log = readSeen(root)
   const cur = currentPrefsKey(root)
-  const skipped = new Map((log?.items ?? []).filter((i) => stillValid(i, cur)).map((i) => [i.key, i]))
+  const skipped = new Map([...latestByKey(readSeenItems(root).items)].filter(([, i]) => stillValid(i, cur)))
 
   const queued = inboxKeys(root)
   const fresh: T[] = []
@@ -69,31 +67,27 @@ export const seenInput = z.array(z.strictObject({
   note: z.string().default(''),
 }))
 
-// 보고 뺀 공고를 남긴다. 같은 주소는 새로 덮는다. 기간이 지났거나 예전 조건으로 뺀 것은 이때 지운다
+// 보고 뺀 공고를 남긴다. 한 줄씩 덧붙이고, 같은 주소는 뒤 줄이 이긴다.
+// 지난 줄(같은 주소의 옛 줄, 기간이 지났거나 예전 조건으로 뺀 것)이 남길 것보다 많아지면 한 번에 정리한다
 export function addSeen(root: string, input: unknown, by: string): { added: number; kept: number } {
   const r = seenInput.safeParse(input)
   if (!r.success) throw new ValidationError('뺀 공고', r.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
   return withLock(root, () => {
+    migrateLegacySeen(root)
     const t = nowIso()
     const cur = currentPrefsKey(root)
-    const prev = readSeen(root)
-    const keep = (prev?.items ?? []).filter((i) => stillValid(i, cur))
-    const byKey = new Map(keep.map((i) => [i.key, i]))
-    for (const it of r.data) {
-      const key = normalizeUrl(it.url)
-      byKey.set(key, { key, url: it.url, skill: it.skill, title: it.title, reason: it.reason, note: it.note, at: t, prefsKey: cur })
+    const fresh: s.SeenItem[] = r.data.map((it) => ({ key: normalizeUrl(it.url), url: it.url, skill: it.skill, title: it.title, reason: it.reason, note: it.note, at: t, prefsKey: cur, by }))
+    for (const it of fresh) {
+      const v = s.seenItem.safeParse(it)
+      if (!v.success) throw new ValidationError('seen.jsonl', v.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
     }
-    const doc = {
-      schemaVersion: s.SCHEMA_VERSION,
-      createdAt: prev?.createdAt ?? t,
-      updatedAt: t,
-      updatedBy: by,
-      items: [...byKey.values()],
-    }
-    const v = s.seenLog.safeParse(doc)
-    if (!v.success) throw new ValidationError('seen.json', v.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
-    writeJsonAtomic(abs(root, 'seen.json'), v.data)
+    const { items: prev, bad } = readSeenItems(root)
+    const all = [...prev, ...fresh]
+    const live = [...latestByKey(all).values()].filter((i) => stillValid(i, cur))
+    const kept = live.length - new Set(fresh.map((f) => f.key)).size
+    if (bad.length > 0 || all.length > 200 && all.length > live.length * 2) rewriteSeen(root, live)
+    else appendSeenItems(root, fresh)
     for (const it of r.data) removeFromInbox(root, it.url)
-    return { added: r.data.length, kept: keep.length }
+    return { added: r.data.length, kept }
   })
 }

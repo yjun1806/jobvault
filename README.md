@@ -197,6 +197,7 @@ data/
 ├── runs/           실행 기록과 로그
 ├── watchlist.json  채용 페이지를 지켜볼 회사
 ├── sources.json    켜 둔 조사 소스, 로그인 확인 결과
+├── seen.jsonl      보고 뺀 공고(한 줄에 하나, 30일 뒤나 찾는 조건이 바뀌면 다시 봄)
 └── settings.json
 ```
 

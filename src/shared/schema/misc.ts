@@ -97,19 +97,21 @@ export type Settings = z.infer<typeof settings>
 export type Sources = z.infer<typeof sources>
 
 // 공고 찾기에서 보고 뺀 공고(조건이 안 맞음, 마감). 다음 실행 때 상세를 다시 열지 않게 거른다.
+// data/seen.jsonl 에 한 줄에 하나씩 덧붙인다. 같은 주소는 뒤 줄이 이긴다.
 // 검색에 쓰는 찾는 조건이 바뀌거나(prefsKey가 다름) 30일이 지나면 다시 본다
-export const seenLog = z.strictObject({
-  ...meta,
-  items: z.array(z.strictObject({
-    key: nonEmpty, // 정규화한 공고 주소
-    url: webUrl,
-    skill: skillName,
-    title: z.string(),
-    reason: z.enum(['mismatch', 'closed']),
-    note: z.string(),
-    at: isoDateTime,
-    prefsKey: z.string().nullable(), // 뺄 때의 찾는 조건 지문(src/core/prefsKey.ts)
-  })),
+export const seenItem = z.strictObject({
+  key: nonEmpty, // 정규화한 공고 주소
+  url: webUrl,
+  skill: skillName,
+  title: z.string(),
+  reason: z.enum(['mismatch', 'closed']),
+  note: z.string(),
+  at: isoDateTime,
+  prefsKey: z.string().nullable(), // 뺄 때의 찾는 조건 지문(src/core/prefsKey.ts)
+  by: z.string().optional(),
 })
 
-export type SeenLog = z.infer<typeof seenLog>
+export type SeenItem = z.infer<typeof seenItem>
+
+// 예전 판(seen.json)의 모양. 처음 읽을 때 seen.jsonl 로 옮긴다
+export const legacySeenLog = z.object({ items: z.array(z.unknown()) }).passthrough()
