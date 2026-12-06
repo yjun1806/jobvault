@@ -4,7 +4,8 @@
       "Bash(pnpm jv:*)",
       "Bash(pnpm -s jv:*)",
       "Bash(pnpm check:*)",
-      "Bash(ego-browser:*)",
+      "Bash(ego-browser --version)",
+      "Bash(ego-browser skill)",
       "Bash(pnpm -s check:*)",
       "Bash(node scripts/research.ts:*)",
       "Bash(node scripts/collect.ts:*)",
@@ -15,7 +16,8 @@
     ],
     "deny": [
       "Edit(data/**)",
-      "Write(data/**)"
+      "Write(data/**)",
+      "Bash(node *..*)"
     ]
   },
   "hooks": {

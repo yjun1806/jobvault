@@ -17,6 +17,8 @@ export type VaultEvent =
 
 type Located = DocKey & { schema: z.ZodType }
 
+const NO_CHECK = [/^runs\/RUN-\d{8}-\d{6}(-\d+)?\.log$/, /^inbox\/[^/]+\.json$/, /(^|\/)\.DS_Store$/]
+
 // data/ 기준 경로 → 어느 묶음의 무슨 id인지
 export function locate(rel: string): Located | null {
   const single = singles.find((x) => x.path === rel)
@@ -147,11 +149,17 @@ export class Vault {
       if (r.removed) this.emit({ kind: 'remove', collection: r.key.collection, id: r.key.id })
       else this.emit({ kind: 'upsert', collection: r.key.collection, id: r.key.id, doc: r.doc })
     }
+    // 검사 결과에 영향이 없는 파일(실행 로그, 수집 대기열)이 바뀐 것은 다시 검사하지 않는다.
+    // 에이전트 실행 중에는 runs/<id>.log 가 쉬지 않고 늘어난다. 이력서 원본과 낸 서류는 「파일이 없다」 검사에 걸리므로 거르지 않는다
+    if (!r.key && NO_CHECK.some((re) => re.test(rel))) return
     // 검사는 조금 모았다가 한 번에(조사 중에는 파일이 연달아 바뀐다)
     if (this.issuesTimer) clearTimeout(this.issuesTimer)
     this.issuesTimer = setTimeout(() => {
-      this.issues = check(this.root).issues
-      this.emit({ kind: 'issues', issues: this.issues })
+      const next = check(this.root).issues
+      // 목록이 그대로면 화면에 보내지 않는다(조사 중에는 파일이 수백 번 바뀌지만 오류는 대개 그대로다)
+      if (JSON.stringify(next) === JSON.stringify(this.issues)) return
+      this.issues = next
+      this.emit({ kind: 'issues', issues: next })
     }, 300)
   }
 }

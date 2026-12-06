@@ -1,31 +1,120 @@
 // 화면에서 고친 것을 저장하는 길. 모두 core/ops 를 거쳐 규격 검사 뒤에 쓴다. 누가 바꿨는지는 user.
-import { existsSync, readFileSync } from 'node:fs'
-import { extname } from 'node:path'
+// 요청 몸체와 주소의 값은 라우트마다 zod 스키마로 입구에서 검사하고, 맞지 않으면 400으로 돌려보낸다
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { extname, join } from 'node:path'
 import type { Hono, Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { z } from 'zod'
 import * as ops from '../core/ops.ts'
 import { abs, today } from '../core/store.ts'
 import { listSkills } from '../core/skills.ts'
+import { jobId, applicationId, resumeId, isoDate } from '../shared/schema/common.ts'
 import { readRunLog } from './runlog.ts'
 import { parseCareerInput, checkCareerSite } from './careers.ts'
 import { computeTodo } from '../core/todo.ts'
 import { siteIcon } from './icons.ts'
 import { measureCommuteDetail, measuringCompanies } from './commute.ts'
-import { startResearch, detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, type AgentId, type Task } from './runner.ts'
+import { startResearch, detectBrowser, detectAgents, startAgentRun, stopRun, RunError, enabledSkills, checkLogin, openLoginPage, TASKS, AGENT_IDS } from './runner.ts'
+import { approveLocalSkill, revokeLocalSkill, localOverrides, trustedSkill, ApprovalMismatch } from './healApproval.ts'
 
 const BY = 'user'
 
-function watchEntries(root: string): { name: string; careersUrl: string | null }[] {
-  const p = abs(root, 'watchlist.json')
-  if (!existsSync(p)) return []
-  try { return (JSON.parse(readFileSync(p, 'utf8')) as { companies?: { name: string; careersUrl: string | null }[] }).companies ?? [] } catch { return [] }
+// 올리는 파일 한 개의 상한. 이력서와 포트폴리오 PDF를 넉넉히 담는 크기다
+export const UPLOAD_MAX_BYTES = 20 * 1024 * 1024
+
+// 입구 검사에 실패한 요청. onError 가 400으로 바꾼다
+export class BadRequest extends Error {
+  readonly issues: { path: string; message: string }[]
+  constructor(message: string, issues: { path: string; message: string }[] = []) {
+    super(message)
+    this.issues = issues
+  }
 }
 
-async function json(c: Context): Promise<Record<string, unknown>> {
+function parsed<T>(schema: z.ZodType<T>, value: unknown, what: string): T {
+  const r = schema.safeParse(value)
+  if (r.success) return r.data
+  throw new BadRequest(`${what}: 요청 값이 맞지 않습니다`, r.error.issues.map((i) => ({ path: i.path.map(String).join('.'), message: i.message })))
+}
+
+async function body<T>(c: Context, schema: z.ZodType<T>, what: string): Promise<T> {
+  let raw: unknown
   try {
-    return (await c.req.json()) as Record<string, unknown>
+    const text = await c.req.text()
+    raw = text.trim() === '' ? {} : JSON.parse(text)
   } catch {
-    return {}
+    throw new BadRequest(`${what}: JSON 몸체를 읽지 못했습니다`)
   }
+  return parsed(schema, raw, what)
+}
+
+const param = <T>(c: Context, name: string, schema: z.ZodType<T>, what: string): T => parsed(schema, c.req.param(name), what)
+
+// ---------------------------------------------------------------- 요청 스키마
+
+const anyObject = z.record(z.string(), z.unknown())
+const skillName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, '스킬 이름 형식이 아닙니다')
+const shortText = z.string().max(500)
+
+const mergeBody = z.strictObject({ absorb: jobId })
+const dismissBody = z.strictObject({ other: jobId })
+const attachBody = z.strictObject({ resumeId, submittedAt: isoDate.optional() })
+const docIndex = z.coerce.number().int().min(0).max(10_000)
+const singleName = z.enum(ops.singleNames as [ops.SingleName, ...ops.SingleName[]])
+const docFields = z.object({
+  kind: z.enum(['portfolio', 'cover-letter', 'answer', 'other', 'resume']).optional(),
+  label: shortText.optional(),
+  submittedAt: z.union([isoDate, z.literal('')]).optional(),
+})
+const resumeFields = z.object({
+  label: shortText.optional(),
+  date: z.union([isoDate, z.literal('')]).optional(),
+  isSource: z.enum(['true', 'false']).optional(),
+  note: z.string().max(5000).optional(),
+})
+const enabledBody = z.strictObject({ enabled: z.boolean() })
+const watchBody = z.strictObject({ input: z.string().trim().min(1, '회사 이름이나 채용 페이지 주소를 적어 주세요').max(2000) })
+const watchName = z.string().min(1).max(200)
+const companyId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/, '회사 id 형식이 아닙니다')
+const loginCheckBody = z.strictObject({ kind: z.enum(['source', 'company']) })
+const loginOpenBody = z.strictObject({ skill: skillName })
+const agentId = z.enum(AGENT_IDS)
+const researchRun = z.object({
+  agent: agentId,
+  task: z.enum(['find-jobs', 'update-jobs']),
+  ids: z.array(jobId).max(500).optional(),
+  skipLogin: z.array(skillName).max(100).optional(),
+})
+const agentRun = z.object({
+  agent: agentId,
+  task: z.enum(TASKS),
+  skills: z.array(skillName).max(100).optional(),
+  target: z.string().max(500).nullable().optional(),
+  note: z.string().nullable().optional().transform((v) => (typeof v === 'string' ? v.slice(0, 8000) : null)),
+  skipLogin: z.array(skillName).max(100).optional(),
+})
+const runIdParam = z.string().regex(/^RUN-\d{8}-\d{6}(-\d+)?$/, '실행 id 형식이 아닙니다')
+const todoQuery = z.object({
+  task: z.enum(['find-jobs', 'update-jobs']).default('find-jobs'),
+  ids: z.string().max(20_000).optional(),
+})
+const approveBody = z.strictObject({ sha: z.string().regex(/^[0-9a-f]{64}$/, '지문 형식이 아닙니다') })
+
+// ---------------------------------------------------------------- 파일 올리기
+
+// ops 와 같은 규칙으로 파일 이름을 다듬고, 같은 이름이 이미 있으면 -2, -3 을 붙인다(덮어쓰지 않는다)
+export function uniqueFileName(dir: string, raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? 'file'
+  const cleaned = base.replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim()
+  const name = cleaned.length > 0 && cleaned !== 'resume.json' && cleaned !== '.' && cleaned !== '..' ? cleaned : 'file'
+  if (!existsSync(join(dir, name))) return name
+  const dot = name.lastIndexOf('.')
+  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  for (let n = 2; n < 10_000; n++) {
+    const next = `${stem}-${n}${ext}`
+    if (!existsSync(join(dir, next))) return next
+  }
+  return `${stem}-${Date.now()}${ext}`
 }
 
 async function fileFrom(c: Context): Promise<{ fields: Record<string, string>; file: { name: string; bytes: Uint8Array } | null }> {
@@ -34,129 +123,154 @@ async function fileFrom(c: Context): Promise<{ fields: Record<string, string>; f
   let file: { name: string; bytes: Uint8Array } | null = null
   for (const [k, v] of Object.entries(form)) {
     if (typeof v === 'string') fields[k] = v
-    else if (v instanceof File && v.size > 0) file = { name: v.name, bytes: new Uint8Array(await v.arrayBuffer()) }
+    else if (v instanceof File && v.size > 0) {
+      if (v.size > UPLOAD_MAX_BYTES) throw new BadRequest('파일이 너무 큽니다(20MB까지)')
+      file = { name: v.name, bytes: new Uint8Array(await v.arrayBuffer()) }
+    }
   }
   return { fields, file }
+}
+
+const uploadLimit = bodyLimit({
+  maxSize: UPLOAD_MAX_BYTES + 1024 * 1024, // 양식 칸의 여유
+  onError: (c) => c.json({ ok: false, message: '파일이 너무 큽니다(20MB까지)' }, 413),
+})
+
+function watchEntries(root: string): { name: string; careersUrl: string | null }[] {
+  const p = abs(root, 'watchlist.json')
+  if (!existsSync(p)) return []
+  try { return (JSON.parse(readFileSync(p, 'utf8')) as { companies?: { name: string; careersUrl: string | null }[] }).companies ?? [] } catch { return [] }
 }
 
 const MIME: Record<string, string> = { '.pdf': 'application/pdf', '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
 
 export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
-  // 규격 오류는 400과 이유, 그 밖은 500
+  // 입구 검사와 규격 오류는 400과 이유, 그 밖은 500
   app.onError((err, c) => {
+    if (err instanceof BadRequest) return c.json({ ok: false, message: err.message, issues: err.issues }, 400)
     if (err instanceof ops.ValidationError) return c.json({ ok: false, message: err.message, issues: err.issues }, 400)
     return c.json({ ok: false, message: err.message }, 500)
   })
 
   app.patch('/api/jobs/:id', async (c) => {
-    ops.setJob(root, c.req.param('id'), await json(c), BY)
+    ops.setJob(root, param(c, 'id', jobId, '공고 id'), await body(c, anyObject, '공고 고치기'), BY)
     return c.json({ ok: true })
   })
   app.post('/api/jobs/viewed-all', (c) => c.json({ ok: true, count: ops.markAllViewed(root, BY) }))
   app.post('/api/jobs/:id/viewed', (c) => {
-    ops.markViewed(root, c.req.param('id'), BY)
+    ops.markViewed(root, param(c, 'id', jobId, '공고 id'), BY)
     return c.json({ ok: true })
   })
   app.post('/api/jobs/:id/merge', async (c) => {
-    const { absorb } = await json(c)
-    ops.mergeJobs(root, c.req.param('id'), String(absorb), BY)
+    const { absorb } = await body(c, mergeBody, '공고 합치기')
+    ops.mergeJobs(root, param(c, 'id', jobId, '공고 id'), absorb, BY)
     return c.json({ ok: true })
   })
   app.post('/api/jobs/:id/dismiss-duplicate', async (c) => {
-    const { other } = await json(c)
-    ops.dismissDuplicate(root, c.req.param('id'), String(other), BY)
+    const { other } = await body(c, dismissBody, '중복 아님')
+    ops.dismissDuplicate(root, param(c, 'id', jobId, '공고 id'), other, BY)
     return c.json({ ok: true })
   })
 
-  app.post('/api/applications', async (c) => c.json({ ok: true, ...ops.addApplication(root, await json(c), BY) }))
+  app.post('/api/applications', async (c) => c.json({ ok: true, ...ops.addApplication(root, await body(c, anyObject, '지원 기록'), BY) }))
   app.patch('/api/applications/:id', async (c) => {
-    ops.setApplication(root, c.req.param('id'), await json(c), BY)
+    ops.setApplication(root, param(c, 'id', applicationId, '지원 id'), await body(c, anyObject, '지원 고치기'), BY)
     return c.json({ ok: true })
   })
   app.post('/api/applications/:id/resume', async (c) => {
-    const { resumeId, submittedAt } = await json(c)
-    ops.attachResume(root, c.req.param('id'), String(resumeId), typeof submittedAt === 'string' ? submittedAt : today(), BY)
+    const b = await body(c, attachBody, '이력서 붙이기')
+    ops.attachResume(root, param(c, 'id', applicationId, '지원 id'), b.resumeId, b.submittedAt ?? today(), BY)
     return c.json({ ok: true })
   })
   app.delete('/api/applications/:id/documents/:index', (c) => {
-    ops.removeAppDocument(root, c.req.param('id'), Number(c.req.param('index')), BY)
+    ops.removeAppDocument(root, param(c, 'id', applicationId, '지원 id'), param(c, 'index', docIndex, '서류 번호'), BY)
     return c.json({ ok: true })
   })
-  app.post('/api/applications/:id/documents', async (c) => {
+  app.post('/api/applications/:id/documents', uploadLimit, async (c) => {
+    const id = param(c, 'id', applicationId, '지원 id')
     const { fields, file } = await fileFrom(c)
-    const kind = (['portfolio', 'cover-letter', 'answer', 'other', 'resume'] as const).find((k) => k === fields.kind) ?? 'other'
-    ops.addAppDocument(root, c.req.param('id'), { kind, label: fields.label || file?.name || '서류', submittedAt: fields.submittedAt || today() }, file, BY)
+    const f = parsed(docFields, fields, '서류 붙이기')
+    const named = file ? { ...file, name: uniqueFileName(abs(root, `applications/${id}`), file.name) } : null
+    ops.addAppDocument(root, id, { kind: f.kind ?? 'other', label: f.label || file?.name || '서류', submittedAt: f.submittedAt || today() }, named, BY)
     return c.json({ ok: true })
   })
 
+  // 설정 한 덩어리를 통째로 바꾼다
   app.put('/api/singles/:name', async (c) => {
-    const name = c.req.param('name') as ops.SingleName
-    if (!ops.singleNames.includes(name)) return c.json({ ok: false, message: '모르는 설정입니다' }, 404)
-    ops.setSingle(root, name, await json(c), BY)
+    const name = singleName.safeParse(c.req.param('name'))
+    if (!name.success) return c.json({ ok: false, message: '모르는 설정입니다' }, 404)
+    ops.setSingle(root, name.data, await body(c, anyObject, name.data), BY)
+    return c.json({ ok: true })
+  })
+  // 설정의 일부 칸만 바꾼다(준 칸만 덮고 나머지는 그대로)
+  app.patch('/api/singles/:name', async (c) => {
+    const name = singleName.safeParse(c.req.param('name'))
+    if (!name.success) return c.json({ ok: false, message: '모르는 설정입니다' }, 404)
+    ops.patchSingle(root, name.data, await body(c, anyObject, name.data), BY)
     return c.json({ ok: true })
   })
 
-  app.post('/api/resumes', async (c) => {
+  app.post('/api/resumes', uploadLimit, async (c) => {
     const { fields, file } = await fileFrom(c)
-    const r = ops.addResume(root, { label: fields.label || file?.name || '이력서', date: fields.date || today(), isSource: fields.isSource === 'true', note: fields.note ?? '' }, file, BY)
+    const f = parsed(resumeFields, fields, '이력서 올리기')
+    const r = ops.addResume(root, { label: f.label || file?.name || '이력서', date: f.date || today(), isSource: f.isSource === 'true', note: f.note ?? '' }, file, BY)
     return c.json({ ok: true, ...r })
   })
 
   app.post('/api/sources/:skill', async (c) => {
-    const { enabled } = await json(c)
-    ops.setSourceEnabled(root, c.req.param('skill'), Boolean(enabled), BY)
+    const { enabled } = await body(c, enabledBody, '조사 소스')
+    ops.setSourceEnabled(root, param(c, 'skill', skillName, '스킬'), enabled, BY)
     return c.json({ ok: true })
   })
 
   // 회사 채용 사이트: 입력 하나(회사 이름 또는 채용 페이지 주소). 주소면 바로 열린 공고 수를 확인한다
   app.post('/api/watchlist', async (c) => {
-    const { input } = await json(c)
-    const text = String(input ?? '').trim()
-    if (!text) return c.json({ ok: false, message: '회사 이름이나 채용 페이지 주소를 적어 주세요' }, 400)
+    const { input } = await body(c, watchBody, '회사 채용 사이트')
     let entry
-    try { entry = parseCareerInput(root, text) } catch { return c.json({ ok: false, message: '주소를 읽지 못했습니다' }, 400) }
+    try { entry = parseCareerInput(root, input) } catch { return c.json({ ok: false, message: '주소를 읽지 못했습니다' }, 400) }
     const r = ops.addWatch(root, entry, BY)
     if (r.action === 'added' && entry.careersUrl) checkCareerSite(root, repoRoot, entry.name, entry.careersUrl)
     return c.json({ ok: true, ...r, name: entry.name })
   })
   app.patch('/api/watchlist/:name', async (c) => {
-    const { enabled } = await json(c)
-    ops.updateWatch(root, c.req.param('name'), { enabled: Boolean(enabled) }, BY)
+    const { enabled } = await body(c, enabledBody, '회사 채용 사이트')
+    ops.updateWatch(root, param(c, 'name', watchName, '회사 이름'), { enabled }, BY)
     return c.json({ ok: true })
   })
   // 에이전트가 찾은 주소를 쓰기로 한다
   app.post('/api/watchlist/:name/confirm', (c) => {
-    const name = c.req.param('name')
+    const name = param(c, 'name', watchName, '회사 이름')
     ops.updateWatch(root, name, { confirmSuggested: true }, BY)
     const w = watchEntries(root).find((x) => x.name === name)
     if (w?.careersUrl) checkCareerSite(root, repoRoot, name, w.careersUrl)
     return c.json({ ok: true })
   })
   app.post('/api/watchlist/:name/check', (c) => {
-    const name = c.req.param('name')
+    const name = param(c, 'name', watchName, '회사 이름')
     const w = watchEntries(root).find((x) => x.name === name)
     if (!w?.careersUrl) return c.json({ ok: false, message: '채용 페이지 주소가 없습니다' }, 400)
     checkCareerSite(root, repoRoot, name, w.careersUrl)
     return c.json({ ok: true })
   })
   app.delete('/api/watchlist/:name', (c) => {
-    ops.removeWatch(root, c.req.param('name'), BY)
+    ops.removeWatch(root, param(c, 'name', watchName, '회사 이름'), BY)
     return c.json({ ok: true })
   })
 
   // 출퇴근 경로 그리기(실제 선로와 걷는 길). 시간만 잰 회사에 사용자가 누를 때만
   app.post('/api/companies/:id/commute', (c) => {
-    const id = c.req.param('id')
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || !existsSync(abs(root, `companies/${id}.json`))) return c.json({ ok: false, message: '회사를 찾지 못했습니다' }, 404)
-    return c.json({ ok: true, ...measureCommuteDetail(root, repoRoot, id) })
+    const id = companyId.safeParse(c.req.param('id'))
+    if (!id.success || !existsSync(abs(root, `companies/${id.data}.json`))) return c.json({ ok: false, message: '회사를 찾지 못했습니다' }, 404)
+    return c.json({ ok: true, ...measureCommuteDetail(root, repoRoot, id.data) })
   })
   app.get('/api/commute/measuring', (c) => c.json(measuringCompanies()))
 
   app.get('/api/skills', (c) => c.json(listSkills(repoRoot).map(({ dir: _d, ...rest }) => rest)))
 
-  // 조사 사이트 아이콘(처음 한 번 사이트에서 받아 .cache/icons 에 둔다)
+  // 조사 사이트 아이콘(처음 한 번 사이트에서 받아 .cache/icons 에 둔다). <img> 가 불러 머리글을 붙일 수 없어 GET 으로 둔다
   app.get('/api/skills/:name/icon', async (c) => {
-    const skill = listSkills(repoRoot).find((x) => x.name === c.req.param('name'))
+    const found = listSkills(repoRoot).find((x) => x.name === c.req.param('name'))
+    const skill = found ? trustedSkill(repoRoot, found) : null
     if (!skill?.icon || !skill.site) return c.body(null, 404)
     const got = await siteIcon(repoRoot, skill.name, skill.site)
     if (!got) return c.body(null, 404)
@@ -165,23 +279,26 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 
   // 내 이력서와 낸 서류 파일 열기(읽기 전용, data 폴더 안만)
   app.get('/api/files/*', (c) => {
-    const rel = decodeURIComponent(c.req.path.replace(/^\/api\/files\//, ''))
-    if (!/^(resumes\/CV-\d{4,}|applications\/A-\d{4,})\/[^/]+$/.test(rel) || rel.endsWith('.json')) return c.text('열 수 없는 파일입니다', 404)
+    let rel: string
+    try { rel = decodeURIComponent(c.req.path.replace(/^\/api\/files\//, '')) } catch { return c.text('열 수 없는 파일입니다', 404) }
+    const m = /^(resumes\/CV-\d{4,}|applications\/A-\d{4,})\/([^/\\]+)$/.exec(rel)
+    if (!m || m[2] === '.' || m[2] === '..' || rel.endsWith('.json')) return c.text('열 수 없는 파일입니다', 404)
     const p = abs(root, rel)
-    if (!existsSync(p)) return c.text('파일이 없습니다', 404)
-    return c.body(readFileSync(p), 200, { 'Content-Type': MIME[extname(p).toLowerCase()] ?? 'application/octet-stream' })
+    if (!existsSync(p) || !statSync(p).isFile()) return c.text('파일이 없습니다', 404)
+    return c.body(readFileSync(p), 200, { 'Content-Type': MIME[extname(p).toLowerCase()] ?? 'application/octet-stream', 'x-content-type-options': 'nosniff' })
   })
 }
 
 // ---------------------------------------------------------------- 에이전트 실행
 
 export function mountRunApi(app: Hono, root: string, repoRoot: string) {
+  // 아래 세 GET 은 프로세스를 띄우거나 data 전체를 읽는다. app.ts 가 x-jobvault 머리글을 요구한다
   app.get('/api/agents', (c) => c.json(detectAgents(c.req.query('fresh') === '1')))
   // 조사 미리 보기: 기계 단계와 에이전트가 할 일의 양
   app.get('/api/todo', (c) => {
-    const task = c.req.query('task') === 'update-jobs' ? 'update-jobs' : 'find-jobs'
-    const ids = (c.req.query('ids') ?? '').split(',').filter(Boolean)
-    return c.json(computeTodo(root, repoRoot, task, { ids: ids.length ? ids : null }))
+    const q = parsed(todoQuery, { task: c.req.query('task'), ids: c.req.query('ids') }, '조사 미리 보기')
+    const ids = parsed(z.array(jobId), (q.ids ?? '').split(',').filter(Boolean), '공고 id')
+    return c.json(computeTodo(root, repoRoot, q.task, { ids: ids.length ? ids : null }))
   })
   app.get('/api/browser', (c) => c.json(detectBrowser(c.req.query('fresh') === '1')))
 
@@ -193,10 +310,10 @@ export function mountRunApi(app: Hono, root: string, repoRoot: string) {
 
   // 로그인이 필요한 켜진 스킬의 로그인 상태를 확인한다
   app.post('/api/login-check', async (c) => {
-    const { kind } = await json(c)
-    const list = enabledSkills(root, repoRoot, kind === 'source' ? 'source' : 'company').filter((s) => s.needs.includes('login'))
+    const { kind } = await body(c, loginCheckBody, '로그인 확인')
+    const list = enabledSkills(root, repoRoot, kind).filter((s) => s.needs.includes('login'))
     const result = list.map((s) => {
-      const status = checkLogin(s)
+      const status = checkLogin(s, repoRoot)
       ops.setLoginStatus(root, s.name, status, 'system')
       return { name: s.name, label: s.label, status }
     })
@@ -204,34 +321,22 @@ export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   })
 
   app.post('/api/login-open', async (c) => {
-    const { skill } = await json(c)
+    const { skill } = await body(c, loginOpenBody, '로그인 창 열기')
     const s = listSkills(repoRoot).find((x) => x.name === skill)
     if (!s) return c.json({ ok: false, message: '모르는 스킬입니다' }, 404)
-    return c.json({ ok: openLoginPage(s) })
+    return c.json({ ok: openLoginPage(s, repoRoot) })
   })
 
   app.post('/api/runs', async (c) => {
-    const body = await json(c)
+    const raw = await body(c, z.object({ task: z.string() }).passthrough(), '실행')
     try {
-      if (body.task === 'find-jobs' || body.task === 'update-jobs') {
-        const r = startResearch({
-          root, repoRoot,
-          agent: body.agent as AgentId,
-          task: body.task,
-          ids: Array.isArray(body.ids) ? body.ids.map(String) : undefined,
-          skipLogin: Array.isArray(body.skipLogin) ? body.skipLogin.map(String) : [],
-        })
+      if (raw.task === 'find-jobs' || raw.task === 'update-jobs') {
+        const b = parsed(researchRun, raw, '실행')
+        const r = startResearch({ root, repoRoot, agent: b.agent, task: b.task, ids: b.ids, skipLogin: b.skipLogin ?? [] })
         return c.json({ ok: true, ...r })
       }
-      const r = startAgentRun({
-        root, repoRoot,
-        agent: body.agent as AgentId,
-        task: body.task as Task,
-        skills: Array.isArray(body.skills) ? body.skills.map(String) : undefined,
-        target: typeof body.target === 'string' ? body.target : null,
-        note: typeof body.note === 'string' ? body.note.slice(0, 8000) : null,
-        skipLogin: Array.isArray(body.skipLogin) ? body.skipLogin.map(String) : [],
-      })
+      const b = parsed(agentRun, raw, '실행')
+      const r = startAgentRun({ root, repoRoot, agent: b.agent, task: b.task, skills: b.skills, target: b.target ?? null, note: b.note, skipLogin: b.skipLogin ?? [] })
       return c.json({ ok: true, ...r })
     } catch (e) {
       if (e instanceof RunError) return c.json({ ok: false, code: e.code, message: e.message }, 409)
@@ -240,7 +345,24 @@ export function mountRunApi(app: Hono, root: string, repoRoot: string) {
   })
 
   app.post('/api/runs/:id/stop', (c) => {
-    stopRun(root, c.req.param('id'))
+    stopRun(root, param(c, 'id', runIdParam, '실행 id'))
+    return c.json({ ok: true })
+  })
+
+  // ---------------------------------------------------------------- 고친 스크립트 승인
+  // 에이전트가 고친 판(.agents/skills.local/)은 사람이 차이를 보고 승인해야 기계 단계가 쓴다(healApproval.ts)
+  app.get('/api/heal/overrides', (c) => c.json(localOverrides(repoRoot)))
+  app.post('/api/heal/:skill/approve', async (c) => {
+    const { sha } = await body(c, approveBody, '고친 판 승인')
+    try {
+      return c.json({ ok: true, ...approveLocalSkill(repoRoot, param(c, 'skill', skillName, '스킬'), sha) })
+    } catch (e) {
+      if (e instanceof ApprovalMismatch) return c.json({ ok: false, message: e.message }, 409)
+      throw e
+    }
+  })
+  app.post('/api/heal/:skill/revoke', (c) => {
+    revokeLocalSkill(repoRoot, param(c, 'skill', skillName, '스킬'))
     return c.json({ ok: true })
   })
 }

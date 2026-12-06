@@ -1,6 +1,6 @@
 // 나, 이력, 찾는 조건, 이력서 판
 import { z } from 'zod'
-import { meta, nonEmpty, yearMonth, coords, resumeId, isoDate } from './common.ts'
+import { meta, nonEmpty, yearMonth, coords, resumeId, isoDate, webUrl } from './common.ts'
 
 export const me = z.strictObject({
   ...meta,
@@ -41,7 +41,7 @@ export const career = z.strictObject({
     summary: z.string(),
     achievements: z.array(nonEmpty),
     skills: z.array(nonEmpty),
-    url: z.url().nullable(),
+    url: webUrl.nullable(),
   })),
   certifications: z.array(z.strictObject({
     name: nonEmpty,

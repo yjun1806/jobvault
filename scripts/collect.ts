@@ -14,7 +14,7 @@
 //   실패: {"ok":false,"step":"list","message":"…"}  종료 코드 1
 // 진행 상황은 표준 오류로 한 줄씩 낸다.
 //
-// 스크립트를 고친 판이 .agents/skills.local/<스킬>/scripts/ 에 있으면 그쪽을 쓴다.
+// 스크립트를 고친 판이 .agents/skills.local/<스킬>/scripts/ 에 있고 사람이 승인했으면 그쪽을 쓴다.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +27,7 @@ import { filterSeen } from '../src/core/seen.ts'
 import { stepRun } from '../src/core/ops.ts'
 import { listSkills } from '../src/core/skills.ts'
 import { recordFailure } from '../src/core/heal.ts'
+import { skillScript } from '../src/server/healApproval.ts'
 
 const ROOT = process.cwd()
 const sep = process.argv.indexOf('--')
@@ -59,13 +60,9 @@ const delayMs = Math.max(Number(values.delay) || 3, 1) * 1000
 const skill = listSkills(ROOT).find((x) => x.name === skillName) ?? fail('args', `스킬을 찾지 못했습니다: ${skillName}`)
 if (skill.kind !== 'source') fail('args', `공고 조사 스킬(source-*)이 아닙니다: ${skillName}`)
 
-// 고친 판이 있으면 그쪽
+// 사람이 승인한 고친 판이 있으면 그쪽, 아니면 원본(src/server/healApproval.ts)
 function script(file: string): string {
-  const local = join(ROOT, '.agents', 'skills.local', skillName, 'scripts', file)
-  const orig = join(ROOT, '.agents', 'skills', skillName, 'scripts', file)
-  if (existsSync(local)) return local
-  if (existsSync(orig)) return orig
-  return fail('args', `${skillName}에 scripts/${file}가 없습니다`)
+  return skillScript(ROOT, skillName, `scripts/${file}`) ?? fail('args', `${skillName}에 scripts/${file}가 없습니다`)
 }
 
 // 정렬을 고를 수 있는 사이트(실제 화면에서 확인한 것). 나머지는 최신순만 읽는다

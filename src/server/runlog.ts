@@ -2,6 +2,7 @@
 // Claude Code(-p --output-format stream-json)와 Codex(exec --json) 두 형식을 읽는다
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { runId } from '../shared/schema/common.ts'
 
 export type LogLine = { kind: 'say' | 'tool' | 'error' | 'done'; text: string; detail?: string }
 
@@ -104,8 +105,9 @@ export function parseRunLog(text: string): LogLine[] {
   return out
 }
 
+// 실행 id 규칙은 스키마를 따른다(같은 초에 둘이 시작하면 RUN-…-2 처럼 꼬리가 붙는다)
 export function readRunLog(root: string, id: string): LogLine[] | null {
-  if (!/^RUN-\d{8}-\d{6}$/.test(id)) return null
+  if (!runId.safeParse(id).success) return null
   const file = join(root, 'runs', `${id}.log`)
   if (!existsSync(file)) return null
   return parseRunLog(readFileSync(file, 'utf8'))

@@ -9,6 +9,9 @@ import { mountWriteApi, mountRunApi } from './api.ts'
 
 export const APP_NAME = 'jobvault'
 
+// GET 이지만 부수 효과가 있는 요청: 에이전트와 브라우저 확인(프로세스를 띄운다), 조사 미리 보기(data 전체를 읽는다), 고친 판 목록(git diff 를 돌린다)
+const SIDE_EFFECT_GET = [/^\/api\/agents$/, /^\/api\/browser$/, /^\/api\/todo$/, /^\/api\/heal\//]
+
 // 이번에 켜진 서버를 가리키는 값과, 지금 붙어 있는 화면 수(실행 스크립트가 창을 새로 열지 정할 때 쓴다)
 const BOOT = `${Date.now()}`
 let liveClients = 0
@@ -19,11 +22,13 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
 
   // 다른 웹사이트가 이 서버로 요청을 보내지 못하게 한다.
   // 1) 주소가 127.0.0.1이나 localhost가 아니면 거절(DNS rebinding 막기)
-  // 2) 읽기가 아닌 요청은 jobvault 화면이 붙이는 머리글이 있어야 한다(CSRF 막기. 이 머리글은 다른 사이트가 붙이면 사전 확인에서 막힌다)
+  // 2) 읽기가 아닌 요청은 jobvault 화면이 붙이는 머리글이 있어야 한다(CSRF 막기. 이 머리글은 다른 사이트가 붙이면 사전 확인에서 막힌다).
+  //    GET 이라도 프로세스를 띄우거나 data 전체를 읽는 요청(SIDE_EFFECT_GET)은 같은 머리글을 요구한다
   app.use('/api/*', async (c, next) => {
     const host = (c.req.header('host') ?? '').replace(/:\d+$/, '')
     if (host !== '127.0.0.1' && host !== 'localhost') return c.json({ ok: false, message: '허용하지 않은 주소입니다' }, 403)
-    if (c.req.method !== 'GET' && c.req.header('x-jobvault') !== '1') return c.json({ ok: false, message: 'jobvault 화면에서 보낸 요청이 아닙니다' }, 403)
+    const needsHeader = c.req.method !== 'GET' || SIDE_EFFECT_GET.some((re) => re.test(c.req.path))
+    if (needsHeader && c.req.header('x-jobvault') !== '1') return c.json({ ok: false, message: 'jobvault 화면에서 보낸 요청이 아닙니다' }, 403)
     await next()
   })
   mountWriteApi(app, vault.root, opts.repoRoot)

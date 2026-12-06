@@ -8,14 +8,13 @@
 // 결과(표준 출력 한 줄 JSON):
 //   {"ok":true,"checked":12,"changed":[{"id":"J-0003","fields":["마감일"]}],"closed":["J-0007"],"first":5,"failed":[{"id":"J-0002","url":"…","message":"…"}]}
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { dataRoot } from '../src/core/store.ts'
 import { applyCheck, stepRun, recordCheckFailure } from '../src/core/ops.ts'
 import { refreshTargets } from '../src/core/refreshTargets.ts'
 import { fingerprint, deadlineOf, isClosed } from '../src/core/refresh.ts'
 import { recordFailure } from '../src/core/heal.ts'
+import { skillScript } from '../src/server/healApproval.ts'
 
 const ROOT = process.cwd()
 const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, delay: { type: 'string', default: '3' } } })
@@ -34,12 +33,9 @@ const progress = (note: string, status = 'running') => {
   try { stepRun(root, runId, { phase: 'refresh', skill: STEP, status, note }, 'system') } catch { /* 실행 기록이 없어도 최신화는 한다 */ }
 }
 
+// 사람이 승인한 고친 판이 있으면 그쪽, 아니면 원본(src/server/healApproval.ts)
 function script(skill: string): string | null {
-  for (const base of ['skills.local', 'skills']) {
-    const p = join(ROOT, '.agents', base, skill, 'scripts', 'detail.ts')
-    if (existsSync(p)) return p
-  }
-  return null
+  return skillScript(ROOT, skill, 'scripts/detail.ts')
 }
 
 const attempted = new Map<string, number>()

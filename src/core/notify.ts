@@ -15,14 +15,16 @@ export function summarizeRun(jobs: NotifyJob[], runId: string, steps: { added: n
   }
 }
 
-export function notificationText(task: string, status: 'done' | 'failed', sum: RunSummary): string | null {
+// status: done = 끝남, failed = 끝나지 못함, check-failed = 끝났지만 이번 실행이 남긴 기록에 고칠 것이 있음(실행 전부터 있던 오류는 세지 않는다)
+export function notificationText(task: string, status: 'done' | 'failed' | 'check-failed', sum: RunSummary, newIssues = 0): string | null {
   if (task !== 'find-jobs' && task !== 'update-jobs') return null
+  const fix = status === 'check-failed' ? `. 이번 실행이 남긴 기록에 고칠 것 ${newIssues}건` : ''
   if (task === 'find-jobs') {
     if (status === 'failed') return '공고 찾기가 끝나지 못했습니다'
-    return `새 공고 ${sum.added}건, 잘 맞는 것 ${sum.good}건`
+    return `새 공고 ${sum.added}건, 잘 맞는 것 ${sum.good}건${fix}`
   }
   if (status === 'failed') return '공고 업데이트가 끝나지 못했습니다'
-  return sum.updated > 0 ? `공고 업데이트가 끝났습니다. 바뀐 공고 ${sum.updated}건` : '공고 업데이트가 끝났습니다'
+  return (sum.updated > 0 ? `공고 업데이트가 끝났습니다. 바뀐 공고 ${sum.updated}건` : '공고 업데이트가 끝났습니다') + fix
 }
 
 // AppleScript 문자열 글자 하나로: 역슬래시와 큰따옴표를 이스케이프하고 줄바꿈은 공백으로

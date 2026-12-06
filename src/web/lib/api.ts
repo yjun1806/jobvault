@@ -7,6 +7,7 @@ export class ApiError extends Error {
   }
 }
 
+// 모든 요청에 x-jobvault 머리글을 붙인다. 부수 효과가 있는 GET(에이전트, 브라우저 확인, 조사 미리 보기, 고친 판 목록)은 서버가 이 머리글을 요구한다
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const isForm = body instanceof FormData
   const res = await fetch(url, {
@@ -15,7 +16,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
   })
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; issues?: { path: string; message: string }[] }
-  if (!res.ok || data.ok === false) throw new ApiError(data.message ?? `저장하지 못했습니다(${res.status})`, data.issues ?? [])
+  if (!res.ok || data.ok === false) throw new ApiError(data.message ?? `${method === 'GET' ? '읽지' : '저장하지'} 못했습니다(${res.status})`, data.issues ?? [])
   return data as T
 }
 
@@ -24,35 +25,46 @@ export const api = {
   mergeJobs: (keep: string, absorb: string) => call('POST', `/api/jobs/${keep}/merge`, { absorb }),
   markViewed: (id: string) => call('POST', `/api/jobs/${id}/viewed`),
   dismissDuplicate: (id: string, other: string) => call('POST', `/api/jobs/${id}/dismiss-duplicate`, { other }),
-  addApplication: (body: Record<string, unknown>) => call<{ id: string }>('POST', '/api/applications', body),
+  addApplication: (body: Record<string, unknown>) => call<{ id: string; action: 'created' | 'existing' }>('POST', '/api/applications', body),
   patchApplication: (id: string, patch: Record<string, unknown>) => call('PATCH', `/api/applications/${id}`, patch),
   attachResume: (id: string, resumeId: string, submittedAt: string) => call('POST', `/api/applications/${id}/resume`, { resumeId, submittedAt }),
   removeDocument: (id: string, index: number) => call('DELETE', `/api/applications/${id}/documents/${index}`),
   addDocument: (id: string, form: FormData) => call('POST', `/api/applications/${id}/documents`, form),
   putSingle: (name: string, body: Record<string, unknown>) => call('PUT', `/api/singles/${name}`, body),
+  // 일부 칸만 바꾼다(준 칸만 덮고 나머지는 그대로)
+  patchSingle: (name: string, partial: Record<string, unknown>) => call('PATCH', `/api/singles/${name}`, partial),
   addResume: (form: FormData) => call<{ id: string }>('POST', '/api/resumes', form),
   setSource: (skill: string, enabled: boolean) => call('POST', `/api/sources/${skill}`, { enabled }),
   addCareer: (input: string) => call<{ action: 'added' | 'exists'; name: string }>('POST', '/api/watchlist', { input }),
   setCareerEnabled: (name: string, enabled: boolean) => call('PATCH', `/api/watchlist/${encodeURIComponent(name)}`, { enabled }),
   confirmCareer: (name: string) => call('POST', `/api/watchlist/${encodeURIComponent(name)}/confirm`),
   checkCareer: (name: string) => call('POST', `/api/watchlist/${encodeURIComponent(name)}/check`),
-  todo: async (task: 'find-jobs' | 'update-jobs', ids?: string[]) => (await fetch(`/api/todo?task=${task}${ids?.length ? `&ids=${ids.join(',')}` : ''}`)).json() as Promise<Todo>,
+  todo: (task: 'find-jobs' | 'update-jobs', ids?: string[]) => call<Todo>('GET', `/api/todo?task=${task}${ids?.length ? `&ids=${ids.join(',')}` : ''}`),
   markAllViewed: () => call('POST', '/api/jobs/viewed-all'),
   removeWatch: (name: string) => call('DELETE', `/api/watchlist/${encodeURIComponent(name)}`),
-  skills: async () => (await fetch('/api/skills')).json() as Promise<SkillInfo[]>,
-  browser: async (fresh = false) => (await fetch(`/api/browser${fresh ? '?fresh=1' : ''}`)).json() as Promise<BrowserInfo>,
-  agents: async (fresh = false) => (await fetch(`/api/agents${fresh ? '?fresh=1' : ''}`)).json() as Promise<AgentInfo[]>,
+  skills: () => call<SkillInfo[]>('GET', '/api/skills'),
+  browser: (fresh = false) => call<BrowserInfo>('GET', `/api/browser${fresh ? '?fresh=1' : ''}`),
+  agents: (fresh = false) => call<AgentInfo[]>('GET', `/api/agents${fresh ? '?fresh=1' : ''}`),
   measureCommute: (companyId: string) => call<{ started: boolean }>('POST', `/api/companies/${companyId}/commute`, {}),
-  commuteMeasuring: async () => (await fetch('/api/commute/measuring')).json() as Promise<string[]>,
+  commuteMeasuring: () => call<string[]>('GET', '/api/commute/measuring'),
   startRun: (body: { agent: string; task: string; target?: string | null; note?: string | null; ids?: string[]; skipLogin?: string[] }) => call<{ id: string }>('POST', '/api/runs', body),
   stopRun: (id: string) => call('POST', `/api/runs/${id}/stop`),
+  // 기록 파일이 아직 없으면(404) 빈 목록, 그 밖의 실패는 오류를 던진다
   runLog: async (id: string) => {
     const res = await fetch(`/api/runs/${encodeURIComponent(id)}/log`)
-    return res.ok ? ((await res.json()) as { lines: LogLine[] }).lines : []
+    if (res.status === 404) return []
+    if (!res.ok) throw new ApiError(`실행 기록을 읽지 못했습니다(${res.status})`)
+    return ((await res.json()) as { lines: LogLine[] }).lines
   },
   loginCheck: (kind: 'source' | 'company') => call<{ result: { name: string; label: string; status: 'ok' | 'login_required' | 'unknown' }[] }>('POST', '/api/login-check', { kind }),
   loginOpen: (skill: string) => call<{ ok: boolean }>('POST', '/api/login-open', { skill }),
+  // 에이전트가 고친 스크립트(.agents/skills.local/): 목록과 원본과의 차이, 승인(보여 준 지문 sha 를 그대로 보낸다), 승인 거두기
+  healOverrides: () => call<HealOverride[]>('GET', '/api/heal/overrides'),
+  approveHeal: (skill: string, sha: string) => call<{ ok: true }>('POST', `/api/heal/${encodeURIComponent(skill)}/approve`, { sha }),
+  revokeHeal: (skill: string) => call('POST', `/api/heal/${encodeURIComponent(skill)}/revoke`),
 }
+
+export type HealOverride = { skill: string; sha: string | null; approved: boolean; approvedAt: string | null; changedSinceApproval: boolean; files: string[]; diff: string }
 
 export type Todo = {
   task: 'find-jobs' | 'update-jobs'

@@ -30,12 +30,14 @@ function readJobs(root: string) {
   return out
 }
 
-export function notifyRunEnd(root: string, runId: string, status: s.Run['status']): void {
+// newIssues: 이번 실행이 새로 만든 검사 오류 수(check-failed 일 때 알림에 붙는다)
+export function notifyRunEnd(root: string, runId: string, status: s.Run['status'], newIssues = 0): void {
   if (process.platform !== 'darwin' || status === 'stopped') return
   try {
     if (!notifyOn(root)) return
     const run = s.run.parse(JSON.parse(readFileSync(abs(root, `runs/${runId}.json`), 'utf8')))
-    const text = notificationText(run.task, status === 'done' ? 'done' : 'failed', summarizeRun(readJobs(root), runId, run.steps))
+    const kind = status === 'done' || status === 'check-failed' ? status : 'failed'
+    const text = notificationText(run.task, kind, summarizeRun(readJobs(root), runId, run.steps), newIssues)
     if (!text) return
     execFile('osascript', notifyArgs(text), { timeout: 10_000 }, () => { /* 알림을 못 보내도 조사에는 영향이 없다 */ })
   } catch { /* 알림 실패는 무시 */ }

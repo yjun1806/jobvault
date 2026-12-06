@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import * as ops from '../core/ops.ts'
+import { skillScript } from './healApproval.ts'
 import { abs, readJson } from '../core/store.ts'
 
 export type CareerInput = { name: string; careersUrl: string | null; companyId: string | null }
@@ -43,8 +44,12 @@ export function parseCareerInput(root: string, raw: string): CareerInput {
 
 // 채용 페이지 목록을 한 번 읽어 열린 공고 수를 남긴다(뒤에서 돈다. 화면은 파일이 바뀌면 다시 그린다)
 export function checkCareerSite(root: string, repoRoot: string, name: string, url: string) {
-  const local = join(repoRoot, '.agents', 'skills.local', 'source-career-pages', 'scripts', 'career-list.ts')
-  const script = existsSync(local) ? local : join(repoRoot, '.agents', 'skills', 'source-career-pages', 'scripts', 'career-list.ts')
+  // 고친 판은 사람이 승인했을 때만 쓴다(healApproval.ts)
+  const script = skillScript(repoRoot, 'source-career-pages', 'scripts/career-list.ts')
+  if (!script) {
+    try { ops.updateWatch(root, name, { openCount: null, checkError: '채용 페이지 확인 스크립트가 없습니다', checked: true }, 'system') } catch { /* 그사이 지웠으면 그냥 둔다 */ }
+    return
+  }
   const child = spawn(process.execPath, [script, '--url', url, '--limit', '500'], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'] })
   let out = ''
   child.stdout.on('data', (d: Buffer) => { out += d.toString() })
