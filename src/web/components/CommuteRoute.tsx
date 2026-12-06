@@ -129,8 +129,13 @@ function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | n
   const views = useRef<{ all: maplibregl.LngLatBounds | null; near: maplibregl.LngLatBounds | null }>({ all: null, near: null })
   const [view, setView] = useState<'all' | 'near'>('all')
   const [failed, setFailed] = useState(false)
+  // 상태를 다시 받을 때마다 같은 내용의 새 객체가 오므로, 내용이 바뀔 때만 지도를 다시 만든다
+  const key = JSON.stringify([legs, home, to, fromLabel])
+  const latest = useRef({ legs, home, to, fromLabel })
+  latest.current = { legs, home, to, fromLabel }
   useEffect(() => {
     if (!box.current) return
+    const { legs, home, to, fromLabel } = latest.current
     const start = home ?? legs.find((l) => l.board?.coords)?.board?.coords ?? to
     if (!start) return
     const m = new maplibregl.Map({ container: box.current, style: STYLE, center: [start.lng, start.lat], zoom: 11, attributionControl: { compact: true }, cooperativeGestures: true })
@@ -205,7 +210,7 @@ function RouteMap({ legs, home, to, fromLabel }: { legs: Leg[]; home: LngLat | n
     fit()
     m.once('load', fit)
     return () => { ro.disconnect(); for (const mk of markers) mk.remove(); m.remove(); mapRef.current = null }
-  }, [legs, home, to, fromLabel])
+  }, [key])
 
   const show = (v: 'all' | 'near') => {
     setView(v)
