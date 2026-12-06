@@ -18,6 +18,7 @@ import * as autostart from './cli/autostart.ts'
 import { readVersion } from '../src/server/version.ts'
 
 const ROOT = process.cwd()
+process.env.JOBVAULT_LAUNCHED = '1' // 화면의 「새 판 받기」는 이 실행기로 켠 서버에서만 된다
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { demo: { type: 'boolean' }, 'no-open': { type: 'boolean' }, port: { type: 'string' }, help: { type: 'boolean', short: 'h' } },

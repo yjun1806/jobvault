@@ -1,4 +1,6 @@
 // 로컬 서버. 127.0.0.1에만 붙는다.
+import type { createUpdater } from './updates.ts'
+type Updater = ReturnType<typeof createUpdater>
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Hono } from 'hono'
@@ -17,7 +19,7 @@ const BOOT = `${Date.now()}`
 let liveClients = 0
 export const connectedClients = () => liveClients
 
-export function createApp(vault: Vault, opts: { webDir: string; version: string; repoRoot: string }) {
+export function createApp(vault: Vault, opts: { webDir: string; version: string; repoRoot: string; updater?: Updater }) {
   const app = new Hono()
 
   // 다른 웹사이트가 이 서버로 요청을 보내지 못하게 한다.
@@ -37,6 +39,16 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
   app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root, boot: BOOT, clients: liveClients, pid: process.pid }))
 
   app.get('/api/state', (c) => c.json(vault.snapshot()))
+
+  // 새 판: 하루 한 번 확인한 결과, 지금 확인, 받기(서버가 꺼졌다 새 판으로 다시 켜진다)
+  const updater = opts.updater
+  app.get('/api/update', (c) => c.json(updater?.info() ?? null))
+  app.post('/api/update/check', async (c) => c.json(updater ? await updater.check() : null))
+  app.post('/api/update/apply', async (c) => {
+    if (!updater) return c.json({ ok: false, message: '이 서버에서는 받을 수 없습니다' }, 409)
+    const r = await updater.apply()
+    return r.ok ? c.json({ ok: true }) : c.json({ ok: false, message: r.reason }, 409)
+  })
 
   app.get('/api/events', (c) =>
     streamSSE(c, async (stream) => {

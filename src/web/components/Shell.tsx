@@ -8,6 +8,7 @@ import brandMark from '../favicon.svg'
 import type { VaultState } from '../lib/types.ts'
 import { pendingHeal, useHealOverrides } from '../lib/heal.ts'
 import { isNew } from '../../shared/jobState.ts'
+import { UpdateBox } from './UpdateBox.tsx'
 
 // count: 새로 볼 것(강조 배지). total: 들어 있는 수(옅은 숫자)
 type NavItem = { page: string; label: string; icon: Icon; count?: number; total?: number; group: 1 | 2 }
@@ -59,6 +60,7 @@ export function Shell({ page, title, state, live, dock, children }: { page: stri
           </div>
           <div className="ui-sidebar__group">{list(1)}</div>
           <div className="ui-sidebar__group">{list(2)}</div>
+          <UpdateBox />
         </nav>
       </aside>
       <div className="app-body">

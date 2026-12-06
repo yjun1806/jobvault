@@ -22,7 +22,12 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
   return data as T
 }
 
+export type UpdateInfo = { current: string; latest: string | null; behind: number; checkedAt: string | null; canApply: boolean; blocker: string | null; error: string | null }
+
 export const api = {
+  update: () => call<UpdateInfo | null>('GET', '/api/update'),
+  checkUpdate: () => call<UpdateInfo | null>('POST', '/api/update/check'),
+  applyUpdate: () => call<{ ok: true }>('POST', '/api/update/apply'),
   patchJob: (id: string, patch: Record<string, unknown>) => call('PATCH', `/api/jobs/${id}`, patch),
   mergeJobs: (keep: string, absorb: string) => call('POST', `/api/jobs/${keep}/merge`, { absorb }),
   markViewed: (id: string) => call('POST', `/api/jobs/${id}/viewed`),

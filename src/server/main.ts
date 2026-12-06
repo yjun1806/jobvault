@@ -1,6 +1,7 @@
 // 서버를 켠다. ./jobvault(scripts/launch.ts)가 부르고, 직접 실행해도 된다: node src/server/main.ts
+import { createUpdater } from './updates.ts'
 import { readVersion } from './version.ts'
-import { closeOrphanRuns, stopAllRuns, ensureEgoOnPath } from './runner.ts'
+import { closeOrphanRuns, stopAllRuns, ensureEgoOnPath, runningIds } from './runner.ts'
 import { startScheduler } from './scheduler.ts'
 import { removeLegacyInboxDirs } from '../core/inbox.ts'
 import { join } from 'node:path'
@@ -30,8 +31,11 @@ export function startServer(opts: { root?: string; port?: number; quiet?: boolea
     })
   }
   const version = readVersion(process.cwd())
-  const app = createApp(vault, { webDir: join(process.cwd(), 'dist', 'web'), version, repoRoot: process.cwd() })
   const port = opts.port ?? PORT
+  // jobvault 명령(scripts/launch.ts)으로 켠 서버만 화면에서 새 판을 받을 수 있다. 받은 뒤 같은 방식으로 다시 켜야 하므로
+  const updater = createUpdater(process.cwd(), { launched: process.env.JOBVAULT_LAUNCHED === '1', port, isBusy: () => runningIds().length > 0 })
+  if (opts.scheduler !== false) updater.start()
+  const app = createApp(vault, { webDir: join(process.cwd(), 'dist', 'web'), version, repoRoot: process.cwd(), updater })
   if (opts.scheduler !== false) startScheduler(root, process.cwd())
   const server = serve({ fetch: app.fetch, hostname: HOST, port })
   if (!opts.quiet) console.log(`jobvault: http://${HOST}:${port}  (데이터: ${root})`)
