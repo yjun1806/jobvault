@@ -194,7 +194,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
                   <li className={`app-feed__item${isFresh ? ' app-feed__item--fresh' : ''}`} key={`${r.c}/${r.id}`}>
                     <span className={`app-feed__icon${agent ? ' app-feed__icon--agent' : ''}`}><Sparkle size={14} aria-hidden /></span>
                     <div>
-                      <div className="app-feed__text">{actorLabel(r.by)} {josa(collectionLabel[r.c] ?? '', '을', '를')} {r.created ? '더했습니다' : '고쳤습니다'}: {r.title}</div>
+                      <div className="app-feed__text">{actorLabel(r.by)} {r.created ? `${josa(collectionLabel[r.c] ?? '', '을', '를')} 새로 넣었습니다` : `${collectionLabel[r.c] ?? ''} 정보를 업데이트했습니다`}: {r.title}</div>
                       <div className="app-feed__time">{isFresh ? <FreshAgo at={changes.find((c) => `${c.collection}/${c.id}` === `${r.c}/${r.id}`)?.at ?? Date.parse(r.at)} /> : relativeIso(r.at)}</div>
                     </div>
                   </li>
