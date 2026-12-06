@@ -1,21 +1,23 @@
 // 출퇴근 재기의 기계 단계. 에이전트 없이 ego lite로 네이버 지도 길찾기를 읽고(.agents/skills/commute/scripts/naver-route.ts),
 // 실제 선로와 걷는 길 모양까지 붙여(route-shape.ts) 회사 파일에 쓴다.
 //
-//   node scripts/commute.ts --run RUN-… [--ids 회사id,회사id] [--detail]
+//   node scripts/commute.ts --run RUN-… [--ids 회사id,회사id] [--detail] [--reshape]
 //   세 곳씩 함께 잰다. 잰 시간이 찾는 조건의 한도를 넘으면 그 회사 공고의 적합도에 출퇴근 감점을 한 번 넣는다
 //
-// 기본은 시간만 빠르게 잰다(공고 업데이트). --detail 은 실제 선로와 걷는 길까지 그린다(회사 화면의 「경로 그리기」 버튼)
+// 기본은 시간만 빠르게 잰다(공고 업데이트). --detail 은 실제 선로와 걷는 길까지 그린다(회사 화면의 「경로 그리기」 버튼).
+// --detail 인데 그 회사에 저장된 구간이 있고 아직 안 그렸으면 네이버를 건너뛰고 저장된 구간으로 모양만 그린다(--reshape 와 같은 길)
 //
 // 대상(--ids 가 없을 때): 공고 업데이트의 할 일 목록(jv todo update-jobs)의 commute. 주소는 있는데 시간이 없거나 출발지가 바뀐 회사
 // 결과(표준 출력 한 줄 JSON): {"ok":true,"measured":[{"id":"…","minutes":52}],"failed":[{"id":"…","message":"…"}]}
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { dataRoot, abs } from '../src/core/store.ts'
 import { stepRun, upsertCompany, patchSingle, loadJobs, setJob } from '../src/core/ops.ts'
 import { computeTodo } from '../src/core/todo.ts'
 import { recordFailure } from '../src/core/heal.ts'
+import { skillScript } from '../src/server/healApproval.ts'
 
 const ROOT = process.cwd()
 const { values } = parseArgs({ options: { run: { type: 'string' }, ids: { type: 'string' }, reshape: { type: 'boolean' }, detail: { type: 'boolean' } } })
@@ -37,25 +39,49 @@ const pc = prefs.commute
 const from = pc.from
 const mode = prefs.commute.mode ?? 'transit'
 
-// --reshape: 길찾기는 다시 하지 않고, 저장된 구간으로 선로와 걷는 길 모양만 다시 그린다(좌표가 빈 역도 다시 찾는다)
+type Company = { id: string; name: string; address: { text: string | null; coords: { lat: number; lng: number } | null }; commute: { legs: Leg[]; minutes: number; from: string } | null }
+const readCompany = (id: string): Company | null => {
+  const p = abs(root, `companies/${id}.json`)
+  return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as Company) : null
+}
+type Leg = Parameters<typeof import('../.agents/skills/commute/scripts/route-shape.ts').shapeLegs>[0][number]
+const drawnAlready = (c: Company) => Boolean(c.commute?.legs.some((l) => (l.path?.length ?? 0) > 1))
+// 저장된 구간으로 모양만 그릴 수 있나: 구간이 있고, 버스처럼 역 데이터로 못 찾는 정류장은 좌표가 이미 있어야 한다
+const canReshape = (c: Company) => c.commute?.from === from && Boolean(c.commute.legs.length) && c.commute.legs.every((l) => l.mode === 'walk' || l.mode === 'subway' || (l.board?.coords && l.alight?.coords))
+
+// 길찾기는 다시 하지 않고, 저장된 구간으로 선로와 걷는 길 모양만 다시 그린다(좌표가 빈 역도 다시 찾는다)
+async function reshapeCompany(c: Company): Promise<void> {
+  const { shapeLegs } = await import('../.agents/skills/commute/scripts/route-shape.ts')
+  const fromCoords = (pc.fromCoords as { lat: number; lng: number } | null) ?? null
+  const legs = await shapeLegs(c.commute!.legs, fromCoords, c.address.coords)
+  upsertCompany(root, { id: c.id, name: c.name, commute: { ...c.commute!, legs } } as Parameters<typeof upsertCompany>[1], 'system')
+}
+
+// --reshape: 위 길만 모든 회사(또는 --ids)에 돌린다
 if (values.reshape) {
   const { readdirSync } = await import('node:fs')
-  const { shapeLegs } = await import('../.agents/skills/commute/scripts/route-shape.ts')
-  const fromCoords = (prefs.commute.fromCoords as { lat: number; lng: number } | null) ?? null
   const files = readdirSync(abs(root, 'companies')).filter((f) => f.endsWith('.json'))
   let n = 0
   for (const f of files) {
-    const c = JSON.parse(readFileSync(abs(root, `companies/${f}`), 'utf8')) as { id: string; name: string; address: { coords: { lat: number; lng: number } | null }; commute: { legs: Parameters<typeof shapeLegs>[0] } | null }
-    if (values.ids && !values.ids.split(',').includes(c.id)) continue
+    const c = readCompany(f.replace(/\.json$/, ''))
+    if (!c || (values.ids && !values.ids.split(',').includes(c.id))) continue
     if (!c.commute?.legs.length) continue
     say(`${c.name} 모양 다시 그리기`)
-    const legs = await shapeLegs(c.commute.legs, fromCoords, c.address.coords)
-    upsertCompany(root, { id: c.id, name: c.name, commute: { ...c.commute, legs } }, 'system')
+    await reshapeCompany(c)
     n++
   }
   console.log(JSON.stringify({ ok: true, reshaped: n }))
   process.exit(0)
 }
+
+// 출발지 좌표는 출발지 이름과 짝이 맞을 때만 쓴다(출발지를 바꾸고 좌표는 그대로인 경우를 막는다). 짝은 .cache/commute-origin.json 에 남긴다
+const originFile = join(ROOT, '.cache', 'commute-origin.json')
+const readOrigin = (): { root: string; from: string; coords: { lat: number; lng: number } } | null => {
+  try { return existsSync(originFile) ? JSON.parse(readFileSync(originFile, 'utf8')) : null } catch { return null }
+}
+const origin = readOrigin()
+let originSaved = false
+const knownFrom = origin && origin.root === root && origin.from === from ? origin.coords : null
 
 const ids = values.ids ? values.ids.split(',').map((x) => x.trim()).filter(Boolean) : null
 const targets = ids
@@ -70,8 +96,7 @@ if (targets.length === 0) {
 }
 
 function script(): string {
-  const local = join(ROOT, '.agents', 'skills.local', 'commute', 'scripts', 'naver-route.ts')
-  return existsSync(local) ? local : join(ROOT, '.agents', 'skills', 'commute', 'scripts', 'naver-route.ts')
+  return skillScript(ROOT, 'commute', 'scripts/naver-route.ts') ?? join(ROOT, '.agents', 'skills', 'commute', 'scripts', 'naver-route.ts')
 }
 
 say(`회사 ${targets.length}곳의 출퇴근을 잽니다(${from}에서, 세 곳씩 함께)`)
@@ -79,8 +104,10 @@ const measured: { id: string; minutes: number }[] = []
 const failed: { id: string; message: string }[] = []
 const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
 const { spawn } = await import('node:child_process')
-const route = (t: { address: string }) => new Promise<Record<string, unknown> | null>((resolve) => {
-  const child = spawn(process.execPath, [script(), '--from', from, '--to', t.address, '--mode', mode, ...(values.detail ? ['--detail'] : [])], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
+const route = (t: { id: string; address: string }) => new Promise<Record<string, unknown> | null>((resolve) => {
+  const toCoords = readCompany(t.id)?.address.coords
+  const coordArgs = [...(knownFrom ? ['--from-coords', `${knownFrom.lat},${knownFrom.lng}`] : []), ...(toCoords ? ['--to-coords', `${toCoords.lat},${toCoords.lng}`] : [])]
+  const child = spawn(process.execPath, [script(), '--from', from, '--to', t.address, '--mode', mode, ...(values.detail ? ['--detail'] : []), ...coordArgs], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] })
   let out = ''
   const kill = setTimeout(() => child.kill(), 8 * 60_000)
   child.stdout.on('data', (d: Buffer) => { out += d.toString() })
@@ -93,6 +120,18 @@ const route = (t: { address: string }) => new Promise<Record<string, unknown> | 
 })
 let done = 0
 const one = async (t: (typeof targets)[number]) => {
+  // 「경로 그리기」: 저장된 구간이 있고 아직 안 그렸으면 네이버를 건너뛰고 모양만 그린다
+  const saved = values.detail ? readCompany(t.id) : null
+  if (saved && canReshape(saved) && !drawnAlready(saved)) {
+    try {
+      await reshapeCompany(saved)
+      measured.push({ id: t.id, minutes: saved.commute!.minutes })
+      done++
+      progress(`${targets.length}곳 중 ${done}곳: ${t.name}`)
+      say(`[${done}/${targets.length}] ${t.name} 저장된 구간으로 모양만 그림`)
+      return
+    } catch (e) { say(`${t.name} 모양만 그리기 실패, 처음부터 잽니다: ${(e as Error).message}`) }
+  }
   const res = await route(t)
   done++
   progress(`${targets.length}곳 중 ${done}곳: ${t.name}`)
@@ -107,9 +146,13 @@ const one = async (t: (typeof targets)[number]) => {
       address: { text: t.address, coords: res.toCoords ?? null },
       commute: { minutes: res.minutes, route: res.route, via: 'naver', mode, from, basis: '검색한 시각 출발', measuredAt: today, legs: res.legs ?? [], url: res.url ?? null },
     }, 'system')
-    if (!pc.fromCoords && res.fromCoords) {
+    if (res.fromCoords && !knownFrom && !originSaved) {
+      originSaved = true
+      // 출발지를 새로 찾았다. 설정에 저장된 좌표가 다른 출발지의 것일 수 있으니 이번 것으로 바꾼다
       patchSingle(root, 'preferences', { commute: { ...pc, fromCoords: res.fromCoords } }, 'system')
       pc.fromCoords = res.fromCoords
+      mkdirSync(join(ROOT, '.cache'), { recursive: true })
+      writeFileSync(originFile, JSON.stringify({ root, from, coords: res.fromCoords }))
     }
     measured.push({ id: t.id, minutes: Number(res.minutes) })
     penalize(t.id, Number(res.minutes))
@@ -120,11 +163,14 @@ const one = async (t: (typeof targets)[number]) => {
 
 // 적합도의 출퇴근 감점(job-fit 스킬의 기준): 한도를 넘으면 10점, 1.5배를 넘으면 25점.
 // 적합도를 매길 때 출퇴근을 몰랐던 공고(걸리는 점에 「출퇴근」이 없는 것)에만 한 번 적용한다
+// 공고 전체는 처음 필요할 때 한 번만 읽는다(회사마다 다시 읽지 않는다). 회사의 공고는 그 회사를 잴 때만 고치므로 다시 읽을 필요가 없다
+let jobsMemo: ReturnType<typeof loadJobs> | null = null
+const jobs = () => (jobsMemo ??= loadJobs(root))
 function penalize(companyId: string, minutes: number) {
   const max = (pc as { maxMinutes?: number | null }).maxMinutes ?? null
   if (!max || minutes <= max) return
   const cut = minutes > max * 1.5 ? 25 : 10
-  for (const j of loadJobs(root)) {
+  for (const j of jobs()) {
     if (j.companyId !== companyId || !j.fit || j.mergedInto !== null) continue
     if (j.fit.gaps.some((g) => g.includes('출퇴근'))) continue
     setJob(root, j.id, { fit: { ...j.fit, score: Math.max(0, j.fit.score - cut), gaps: [...j.fit.gaps, `출퇴근 ${minutes}분으로 한도 ${max}분을 넘는다`] } }, 'system')

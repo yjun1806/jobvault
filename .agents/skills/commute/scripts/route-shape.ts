@@ -1,15 +1,18 @@
 // 출퇴근 경로의 모양을 그린다. 시간과 타고 내리는 역은 네이버 길찾기(naver-route.ts)가 정하고, 여기서는 지도에 그릴 선만 만든다.
-//   탈 것 구간: OpenStreetMap 노선 데이터(Overpass)에서 그 노선의 실제 선로를 찾아, 타는 역에서 내리는 역까지 잘라 쓴다
+//   탈 것 구간: 지하철은 저장소에 넣어 둔 수도권 노선 데이터(../data/, rail-data.ts)에서 그 노선의 선로를 찾아, 타는 역에서 내리는 역까지 잘라 쓴다.
+//              데이터에 없는 노선만 OpenStreetMap Overpass에서 받는다
 //   걷기 구간: routing.openstreetmap.de(OSRM 도보)의 실제 걷는 길. 내리는 역은 회사 쪽 출구에서 걷기 시작한다
-// 받은 응답은 저장소의 .cache/routes/ 에 남겨 다음에 다시 쓴다(git에 올라가지 않는다).
+// 받은 응답은 저장소의 .cache/routes/ 에 남겨 다음에 다시 쓴다(git에 올라가지 않는다). 실패도 10분 동안 남겨 같은 실패를 되풀이하지 않는다.
 // 어느 하나가 실패해도 그 구간만 곧은 선으로 두고 나머지는 그린다.
 //
 //   단독 실행: echo '{"legs":[…],"from":{"lat":…,"lng":…},"to":{…}}' | node .agents/skills/commute/scripts/route-shape.ts
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { buildGraph, dist, lineCacheKey, lineRegex, railBetween, round5, simplify, type Graph, type LngLat, type Pt } from './geo.ts'
+import { findStation, inCoverage, lineGraph, loadRailData, nearestExit, type RailData } from './rail-data.ts'
 
-export type LngLat = { lat: number; lng: number }
+export type { LngLat } from './geo.ts'
 type Stop = { name: string; coords: LngLat | null }
 export type Leg = { mode: string; line: string | null; minutes: number; board: Stop | null; alight: Stop | null; exit?: Stop | null; path?: [number, number][] }
 
@@ -17,166 +20,129 @@ const UA = 'jobvault-commute/0.1 (local personal tool)'
 const OVERPASS = 'https://overpass-api.de/api/interpreter'
 const OSRM = (a: LngLat, b: LngLat) => `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a.lng.toFixed(6)},${a.lat.toFixed(6)};${b.lng.toFixed(6)},${b.lat.toFixed(6)}?overview=full&geometries=geojson`
 const CACHE = join(process.cwd(), '.cache', 'routes')
+const FAIL_TTL_MS = 10 * 60_000
 const say = (line: string) => process.stderr.write(`route-shape  ${line}\n`)
 
-function cached<T>(key: string): T | null {
-  const p = join(CACHE, createHash('sha1').update(key).digest('hex').slice(0, 20) + '.json')
-  return existsSync(p) ? (JSON.parse(readFileSync(p, 'utf8')) as T) : null
+const fileOf = (key: string) => join(CACHE, createHash('sha1').update(key).digest('hex').slice(0, 20) + '.json')
+type Failed = { __failedAt: number }
+const isFailed = (v: unknown): v is Failed => typeof v === 'object' && v !== null && '__failedAt' in v
+
+// 저장된 응답. 실패 기록이 아직 신선하면 'failed', 아무것도 없으면 null
+function cached<T>(key: string): T | 'failed' | null {
+  const p = fileOf(key)
+  if (!existsSync(p)) return null
+  try {
+    const v = JSON.parse(readFileSync(p, 'utf8')) as T | Failed
+    if (isFailed(v)) return Date.now() - v.__failedAt < FAIL_TTL_MS ? 'failed' : null
+    return v
+  } catch { return null }
 }
 function store(key: string, v: unknown) {
   mkdirSync(CACHE, { recursive: true })
-  writeFileSync(join(CACHE, createHash('sha1').update(key).digest('hex').slice(0, 20) + '.json'), JSON.stringify(v))
+  writeFileSync(fileOf(key), JSON.stringify(v))
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-async function overpass<T>(query: string): Promise<T | null> {
-  const hit = cached<T>(query)
+// Overpass 질의. 같은 열쇠의 응답이 있으면 다시 묻지 않는다. 두 번 시도하고 모두 실패하면 10분 동안 실패로 기억한다
+async function overpass<T>(query: string, cacheKey = query): Promise<T | null> {
+  const hit = cached<T>(cacheKey)
+  if (hit === 'failed') return null
   if (hit) return hit
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 2; i++) {
     try {
-      const r = await fetch(OVERPASS, { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(90_000) })
-      if (r.ok) { const j = (await r.json()) as T; store(query, j); return j }
-      say(`Overpass ${r.status}, 다시 시도`)
-    } catch (e) { say(`Overpass 실패(${(e as Error).message}), 다시 시도`) }
-    await sleep(8000 * (i + 1))
+      const r = await fetch(OVERPASS, { method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(60_000) })
+      if (r.ok) { const j = (await r.json()) as T; store(cacheKey, j); return j }
+      say(`Overpass ${r.status}${i === 0 ? ', 다시 시도' : ''}`)
+    } catch (e) { say(`Overpass 실패(${(e as Error).message})${i === 0 ? ', 다시 시도' : ''}`) }
+    if (i === 0) await sleep(3000)
   }
+  store(cacheKey, { __failedAt: Date.now() } satisfies Failed)
   return null
 }
 
-let lastOsrm = 0
-async function walk(a: LngLat, b: LngLat): Promise<[number, number][] | null> {
+// 도보 길찾기 서버에는 1초에 1건을 넘지 않게 요청 시각을 미리 나눠 준다. 여러 구간을 한꺼번에 불러도 시작이 1.1초씩 벌어진다
+let nextOsrmSlot = 0
+async function walk(a: LngLat, b: LngLat): Promise<Pt[] | null> {
   if (dist(a, b) < 30) return [[a.lng, a.lat], [b.lng, b.lat]]
   const url = OSRM(a, b)
-  const hit = cached<[number, number][]>(url)
+  const hit = cached<Pt[]>(url)
+  if (hit === 'failed') return null
   if (hit) return hit
-  const wait = 1100 - (Date.now() - lastOsrm) // 1초에 1건을 넘지 않는다
-  if (wait > 0) await sleep(wait)
-  lastOsrm = Date.now()
+  const at = Math.max(Date.now(), nextOsrmSlot)
+  nextOsrmSlot = at + 1100
+  if (at > Date.now()) await sleep(at - Date.now())
   try {
     const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30_000) })
-    const j = (await r.json()) as { code?: string; routes?: { geometry: { coordinates: [number, number][] } }[] }
+    const j = (await r.json()) as { code?: string; routes?: { geometry: { coordinates: Pt[] } }[] }
     const coords = j.code === 'Ok' ? j.routes?.[0]?.geometry.coordinates : null
     if (!coords) return null
-    const out = round(simplify(coords, 4))
+    const out = round5(simplify(coords, 4))
     store(url, out)
     return out
   } catch (e) {
     say(`도보 경로 실패: ${(e as Error).message}`)
+    store(url, { __failedAt: Date.now() } satisfies Failed)
     return null
   }
 }
 
-// ---------------------------------------------------------------- 기하
-function dist(a: LngLat, b: LngLat): number {
-  const R = 6371000, rad = Math.PI / 180
-  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2
-  return 2 * R * Math.asin(Math.sqrt(h))
-}
-const ll = (p: [number, number]): LngLat => ({ lng: p[0], lat: p[1] })
-const round = (pts: [number, number][]) => pts.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5] as [number, number])
-
-// 더글라스-포이커로 점을 줄인다(허용 오차 m)
-function simplify(pts: [number, number][], tol: number): [number, number][] {
-  if (pts.length < 3) return pts
-  const off = (p: [number, number], a: [number, number], b: [number, number]) => {
-    const kx = 111320 * Math.cos((a[1] * Math.PI) / 180), ky = 110540
-    const ax = a[0] * kx, ay = a[1] * ky, bx = b[0] * kx - ax, by = b[1] * ky - ay, px = p[0] * kx - ax, py = p[1] * ky - ay
-    const len = bx * bx + by * by
-    const t = len ? Math.max(0, Math.min(1, (px * bx + py * by) / len)) : 0
-    return Math.hypot(px - t * bx, py - t * by)
-  }
-  let max = 0, idx = 0
-  for (let i = 1; i < pts.length - 1; i++) { const d = off(pts[i]!, pts[0]!, pts.at(-1)!); if (d > max) { max = d; idx = i } }
-  if (max <= tol) return [pts[0]!, pts.at(-1)!]
-  return [...simplify(pts.slice(0, idx + 1), tol).slice(0, -1), ...simplify(pts.slice(idx), tol)]
-}
-
 // ---------------------------------------------------------------- 선로
-// 네이버 노선 이름(2호선, 신분당, 수인분당, 경의중앙)을 OSM 노선 이름(서울 지하철 2호선, 신분당선, 수인·분당선)에 맞추는 정규식
-function lineRegex(line: string): string {
-  const core = line.replace(/(지하철|선)$/, '').trim()
-  return [...core].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.?')
-}
-
 type OsmRel = { type: string; tags?: Record<string, string>; members?: { type: string; role: string; geometry?: { lat: number; lon: number }[] }[] }
 
-// 그 노선의 선로 조각을 그래프로 묶고, 타는 역에서 내리는 역까지 가장 짧은 길을 찾는다
-async function railPath(line: string, a: LngLat, b: LngLat): Promise<[number, number][] | null> {
-  const pad = 0.03
-  const bbox = [Math.min(a.lat, b.lat) - pad, Math.min(a.lng, b.lng) - pad, Math.max(a.lat, b.lat) + pad, Math.max(a.lng, b.lng) + pad].map((x) => x.toFixed(4)).join(',')
-  const re = lineRegex(line)
-  const q = `[out:json][timeout:60];rel["route"~"^(subway|train|light_rail|monorail)$"]["name"~"${re}"](${bbox});out geom;`
-  const data = await overpass<{ elements: OsmRel[] }>(q)
+// 저장된 데이터에 없는 노선: Overpass에서 노선 모양을 받는다. 캐시 열쇠는 노선 이름과 0.1도 칸으로 맞춘 범위다.
+// 타는 역과 내리는 역이 달라도 같은 노선의 가까운 구간이면 응답을 함께 쓴다
+async function railFromOverpass(line: string, a: LngLat, b: LngLat): Promise<Pt[] | null> {
+  const pad = 0.1
+  const lo = (x: number) => (Math.floor((x - pad) * 10) / 10).toFixed(1)
+  const hi = (x: number) => (Math.ceil((x + pad) * 10) / 10).toFixed(1)
+  const bbox = [lo(Math.min(a.lat, b.lat)), lo(Math.min(a.lng, b.lng)), hi(Math.max(a.lat, b.lat)), hi(Math.max(a.lng, b.lng))].join(',')
+  const q = `[out:json][timeout:60];rel["route"~"^(subway|train|light_rail|monorail)$"]["name"~"${lineRegex(line)}"](${bbox});out geom;`
+  const data = await overpass<{ elements: OsmRel[] }>(q, `${lineCacheKey(line)}|${bbox}`)
   if (!data) return null
-  const key = (lat: number, lon: number) => `${lat.toFixed(6)},${lon.toFixed(6)}`
-  const pos = new Map<string, [number, number]>()
-  const adj = new Map<string, { to: string; w: number }[]>()
-  const link = (u: string, v: string, w: number) => {
-    if (!adj.has(u)) adj.set(u, [])
-    adj.get(u)!.push({ to: v, w })
-  }
+  const ways: Pt[][] = []
   for (const rel of data.elements) {
     for (const m of rel.members ?? []) {
       if (m.type !== 'way' || !m.geometry || /platform|stop/.test(m.role)) continue
-      for (let i = 0; i < m.geometry.length; i++) {
-        const p = m.geometry[i]!
-        const k = key(p.lat, p.lon)
-        pos.set(k, [p.lon, p.lat])
-        if (i > 0) {
-          const q2 = m.geometry[i - 1]!
-          const k2 = key(q2.lat, q2.lon)
-          const w = dist({ lat: p.lat, lng: p.lon }, { lat: q2.lat, lng: q2.lon })
-          link(k, k2, w)
-          link(k2, k, w)
-        }
-      }
+      ways.push(m.geometry.map((p) => [Math.round(p.lon * 1e5) / 1e5, Math.round(p.lat * 1e5) / 1e5] as Pt))
     }
   }
-  if (pos.size === 0) return null
-  const nearest = (t: LngLat) => {
-    let best = '', bd = Infinity
-    for (const [k, p] of pos) { const d = dist(t, ll(p)); if (d < bd) { bd = d; best = k } }
-    return { k: best, d: bd }
+  return ways.length ? railOnGraph(buildGraph(ways), a, b) : null
+}
+
+function railOnGraph(g: Graph, a: LngLat, b: LngLat): Pt[] | null {
+  const p = railBetween(g, a, b)
+  return p ? round5(simplify(p, 8)) : null
+}
+
+async function railPath(data: RailData | null, line: string, a: LngLat, b: LngLat): Promise<Pt[] | null> {
+  const g = data ? lineGraph(data, line) : null
+  if (g) {
+    const p = railOnGraph(g, a, b)
+    if (p) return p
   }
-  const s = nearest(a), t = nearest(b)
-  if (s.d > 600 || t.d > 600) return null // 그 역 근처에 이 노선 선로가 없다(이름을 잘못 맞춘 것)
-  // 다익스트라(간단한 배열 큐. 노선 하나라 점이 많지 않다). 방향마다 선로가 따로 그려진 노선이 있어서
-  // 내리는 역에 가장 가까운 점이 닿지 않을 수 있다. 그래서 끝까지 퍼진 뒤 닿은 점 가운데 내리는 역에 가장 가까운 점에서 멈춘다
-  const distMap = new Map<string, number>([[s.k, 0]])
-  const prev = new Map<string, string>()
-  const open = new Set<string>([s.k])
-  while (open.size) {
-    let u = '', du = Infinity
-    for (const k of open) { const d = distMap.get(k)!; if (d < du) { du = d; u = k } }
-    open.delete(u)
-    for (const { to, w } of adj.get(u) ?? []) {
-      const nd = du + w
-      if (nd < (distMap.get(to) ?? Infinity)) { distMap.set(to, nd); prev.set(to, u); open.add(to) }
-    }
-  }
-  let end = '', endD = Infinity
-  for (const k of distMap.keys()) { const d = dist(b, ll(pos.get(k)!)); if (d < endD) { endD = d; end = k } }
-  if (endD > 600) return null
-  const path: [number, number][] = []
-  for (let k: string | undefined = end; k; k = prev.get(k)) path.push(pos.get(k)!)
-  path.reverse()
-  return round(simplify(path, 8))
+  // 저장된 노선이 있는데 역 근처에 닿지 않으면 이름을 잘못 맞춘 것이다. Overpass로 물어도 같은 결과가 나오므로 묻지 않는다
+  if (g) return null
+  return railFromOverpass(line, a, b)
 }
 
 // 내리는 역 둘레 출구 가운데 다음 목적지(회사나 갈아탈 곳)에 가장 가까운 것
-async function bestExit(station: Stop, next: LngLat): Promise<Stop | null> {
+const exitStop = (stationName: string, e: { ref: string; at: LngLat }): Stop => ({ name: /^\d+(-\d+)?$/.test(e.ref) ? `${stationName} ${e.ref}번 출구` : `${stationName} 출구`, coords: e.at })
+
+async function bestExit(data: RailData | null, station: Stop, next: LngLat): Promise<Stop | null> {
   if (!station.coords) return null
+  if (data && inCoverage(data, station.coords)) {
+    const e = nearestExit(data, station.coords, next)
+    return e ? exitStop(station.name, e) : null
+  }
   const { lat, lng } = station.coords
-  const data = await overpass<{ elements: { lat: number; lon: number; tags?: Record<string, string> }[] }>(`[out:json][timeout:30];node["railway"="subway_entrance"](around:400,${lat.toFixed(5)},${lng.toFixed(5)});out;`)
-  const list = (data?.elements ?? []).map((e) => ({ at: { lat: e.lat, lng: e.lon }, ref: (e.tags?.ref ?? '').trim() }))
+  const res = await overpass<{ elements: { lat: number; lon: number; tags?: Record<string, string> }[] }>(`[out:json][timeout:30];node["railway"="subway_entrance"](around:400,${lat.toFixed(5)},${lng.toFixed(5)});out;`)
+  const list = (res?.elements ?? []).map((e) => ({ at: { lat: e.lat, lng: e.lon }, ref: (e.tags?.ref ?? '').trim() }))
   if (list.length === 0) return null
-  const best = list.reduce((x, y) => (dist(y.at, next) < dist(x.at, next) ? y : x))
-  return { name: /^\d+(-\d+)?$/.test(best.ref) ? `${station.name} ${best.ref}번 출구` : `${station.name} 출구`, coords: best.at }
+  return exitStop(station.name, list.reduce((x, y) => (dist(y.at, next) < dist(x.at, next) ? y : x)))
 }
 
-// 네이버 검색으로 좌표를 못 얻은 역: OpenStreetMap에서 같은 이름의 역 가운데 힌트 지점에 가장 가까운 것
-async function stationCoords(name: string, near: LngLat): Promise<LngLat | null> {
+// 저장된 데이터에도 없는 역: OpenStreetMap에서 같은 이름의 역 가운데 힌트 지점에 가장 가까운 것
+async function stationFromOverpass(name: string, near: LngLat): Promise<LngLat | null> {
   const core = name.replace(/역$/, '').replace(/[.*+?^${}()|[\]\\"]/g, '')
   if (!core) return null
   const data = await overpass<{ elements: { lat?: number; lon?: number; center?: { lat: number; lon: number } }[] }>(
@@ -188,18 +154,20 @@ async function stationCoords(name: string, near: LngLat): Promise<LngLat | null>
 
 // 구간마다 path(지도에 그릴 [경도, 위도] 목록)를 채운다. 마지막 하차 역에는 회사 쪽 출구(exit)를 붙인다
 export async function shapeLegs(legs: Leg[], from: LngLat | null, to: LngLat | null): Promise<Leg[]> {
+  const data = loadRailData()
   const out: Leg[] = legs.map((l) => ({ ...l, board: l.board ? { ...l.board } : null, alight: l.alight ? { ...l.alight } : null, path: [], exit: l.exit ?? null }))
   const rides = out.filter((l) => l.mode !== 'walk')
-  // 좌표가 빈 역은 이름으로 찾는다. 힌트는 같은 구간의 다른 역, 없으면 회사나 집
+  // 좌표가 빈 지하철 역은 이름으로 찾는다. 저장된 데이터를 먼저 보고, 없으면 Overpass. 힌트는 같은 구간의 다른 역, 없으면 회사나 집
   for (const l of rides) {
     if (l.mode !== 'subway') continue
+    const g = data && l.line ? lineGraph(data, l.line) : null
     for (const end of ['board', 'alight'] as const) {
       const st = l[end]
       if (!st || st.coords) continue
       const hint = (end === 'board' ? l.alight?.coords : l.board?.coords) ?? to ?? from
       if (!hint) continue
-      const at = await stationCoords(st.name, hint)
-      if (at) { st.coords = at; for (const o of rides) for (const e of ['board', 'alight'] as const) if (o[e]?.name === st.name && !o[e]!.coords) o[e]!.coords = at }
+      const at = (data ? findStation(data, st.name, hint, g, Infinity) : null) ?? (await stationFromOverpass(st.name, hint))
+      if (at) st.coords = at // 같은 이름의 역도 노선마다 따로 찾는다(환승역은 노선마다 점이 다르다)
       else say(`${st.name} 좌표를 찾지 못했습니다`)
     }
   }
@@ -207,22 +175,24 @@ export async function shapeLegs(legs: Leg[], from: LngLat | null, to: LngLat | n
   for (const l of rides) {
     const a = l.board?.coords, b = l.alight?.coords
     if (!a || !b) continue
-    const p = l.mode === 'subway' && l.line ? await railPath(l.line, a, b) : null
+    const p = l.mode === 'subway' && l.line ? await railPath(data, l.line, a, b) : null
     l.path = p ?? [[a.lng, a.lat], [b.lng, b.lat]]
     if (!p && l.mode === 'subway') say(`${l.line} 선로를 찾지 못해 곧은 선으로 둡니다`)
   }
   // 마지막 하차 역의 출구
   const lastRide = rides.at(-1)
-  if (lastRide?.mode === 'subway' && lastRide.alight && to) lastRide.exit = await bestExit(lastRide.alight, to)
-  // 걷기: 앞 지점(집, 하차 역이나 출구)에서 다음 지점(타는 역, 회사)까지
+  if (lastRide?.mode === 'subway' && lastRide.alight && to) lastRide.exit = await bestExit(data, lastRide.alight, to)
+  // 걷기: 앞 지점(집, 하차 역이나 출구)에서 다음 지점(타는 역, 회사)까지. 끝점을 먼저 정하고 도보 길찾기는 한꺼번에 부른다
+  const jobs: { leg: Leg; a: LngLat; b: LngLat }[] = []
   let prev: LngLat | null = from
   for (let i = 0; i < out.length; i++) {
     const l = out[i]!
     if (l.mode !== 'walk') { prev = l.exit?.coords ?? l.alight?.coords ?? prev; continue }
     const next = out.slice(i + 1).find((x) => x.board?.coords)?.board?.coords ?? to
-    if (prev && next) l.path = (await walk(prev, next)) ?? [[prev.lng, prev.lat], [next.lng, next.lat]]
+    if (prev && next) jobs.push({ leg: l, a: prev, b: next })
     prev = next
   }
+  await Promise.all(jobs.map(async ({ leg, a, b }) => { leg.path = (await walk(a, b)) ?? [[a.lng, a.lat], [b.lng, b.lat]] }))
   return out
 }
 

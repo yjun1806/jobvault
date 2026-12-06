@@ -100,7 +100,7 @@ export function PreferencesForm({ prefs, me, onSaved, onBack, backLabel = '이�
           </div>
         )}
       </Field>
-      <TextInput label="출퇴근 출발지" value={v.commute.from} onChange={(from) => setV({ ...v, commute: { ...v.commute, from } })} help="역 이름이면 충분합니다. 출퇴근 시간을 잴 때만 씁니다." placeholder="예: 합정역" />
+      <TextInput label="출퇴근 출발지" value={v.commute.from} onChange={(from) => setV({ ...v, commute: { ...v.commute, from, fromCoords: from === base.current?.commute.from ? base.current.commute.fromCoords : null } })} help="역 이름이면 충분합니다. 출퇴근 시간을 잴 때만 씁니다." placeholder="예: 합정역" />
       <NumberInput label="출퇴근 한도" unit="분" value={v.commute.maxMinutes} min={5} max={300} onChange={(n) => setV({ ...v, commute: { ...v.commute, maxMinutes: n ?? 70 } })} help="넘는 회사는 적합도에서 깎습니다." />
       <Field label="이동 수단">
         {() => <Segmented label="이동 수단" value={v.commute.mode} onChange={(mode) => setV({ ...v, commute: { ...v.commute, mode } })} options={[['transit', '대중교통'], ['car', '자동차']]} />}
