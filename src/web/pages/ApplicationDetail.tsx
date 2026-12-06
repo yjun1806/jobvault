@@ -67,6 +67,7 @@ function Detail({ app, state }: { app: Application; state: VaultState }) {
       <div className="app-cols">
         <div className="app-cols__main">
           <TellBox app={app} />
+          <Prep app={app} />
           {app.next ? <NextUp next={app.next} /> : null}
           <Documents app={app} state={state} />
           {app.stage === 'closed' ? <Retro app={app} /> : null}
@@ -124,6 +125,35 @@ function TellBox({ app }: { app: Application }) {
         <SaveStatus state={save.state} />
       </div>
     </section>
+  )
+}
+
+// 지원 준비: 에이전트가 공고 요건과 내 이력을 맞춰 만든 메모. 만들기와 다시 만들기는 실행 확인 창을 거친다
+function Prep({ app }: { app: Application }) {
+  const run = useRunAgent()
+  const p = app.prep
+  const make = () => run({ task: 'prep-application', target: app.id })
+  return (
+    <Section title="지원 준비" actions={p
+      ? <button type="button" className="ui-btn ui-btn--secondary ui-btn--sm" onClick={make}><Sparkle size={14} aria-hidden />다시 만들기</button>
+      : undefined}>
+      {!p ? (
+        <div className="app-toolbar">
+          <button type="button" className="ui-btn ui-btn--secondary" onClick={make}><Sparkle size={16} aria-hidden />지원 준비 만들기</button>
+          <span className="app-muted">공고 요건과 내 이력을 맞춰 강조할 경험, 부족한 점, 면접에서 물을 것을 정리합니다.</span>
+        </div>
+      ) : (
+        <div className="app-retro">
+          {([['강조할 경험', p.strengths], ['부족한 점과 답할 방법', p.weaknesses], ['면접에서 물을 것', p.questions]] as const).map(([k, xs]) => (
+            <div key={k}>
+              <h4 className="app-dsec__title">{k}</h4>
+              {xs.length > 0 ? <ul className="app-dlist">{xs.map((x) => <li key={x}>{x}</li>)}</ul> : <p className="app-muted">없음</p>}
+            </div>
+          ))}
+          <span className="app-saved">{monthDayTime(p.at)}에 만듦</span>
+        </div>
+      )}
+    </Section>
   )
 }
 

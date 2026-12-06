@@ -43,7 +43,7 @@ export const run = z.strictObject({
   id: runId,
   mode: z.enum(['button', 'interactive']),
   agent: z.enum(['claude-code', 'codex', 'other']),
-  task: z.enum(['find-jobs', 'update-jobs', 'research-company', 'import-resume', 'commute', 'update-application', 'other']),
+  task: z.enum(['find-jobs', 'update-jobs', 'research-company', 'import-resume', 'commute', 'update-application', 'prep-application', 'other']),
   skills: z.array(skillName),
   status: z.enum(runStatus),
   startedAt: isoDateTime,
@@ -68,6 +68,11 @@ export const searchSettings = z.strictObject({
   limitPerRun: z.int().min(5).max(100).default(30), // 실행 한 번에 새로 조사할 공고 수(대기열에 남은 것 포함). 켠 사이트가 나눠 갖는다
 })
 
+export const scheduleSettings = z.strictObject({
+  enabled: z.boolean(),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM 형식이어야 합니다'),
+})
+
 export const settings = z.strictObject({
   ...meta,
   defaultAgent: z.enum(['claude-code', 'codex']).nullable(),
@@ -77,6 +82,10 @@ export const settings = z.strictObject({
   search: searchSettings.default({ sort: 'latest', limitPerSite: 30, limitPerRun: 30 }),
   // 버튼 실행에서 Claude Code가 쓸 모델. 같은 공고 21건 비교(2026-12-06)에서 sonnet이 opus보다 시간과 비용이 절반이고 고른 공고는 같았다
   claudeModel: z.enum(['sonnet', 'opus']).default('sonnet'),
+  // 서버가 켜져 있는 동안 매일 정한 시각에 새 공고 찾기를 한 번 시작한다
+  schedule: scheduleSettings.default({ enabled: false, time: '09:00' }),
+  // 새 공고 찾기와 공고 업데이트가 끝나면 macOS 알림을 보낸다
+  notify: z.boolean().default(true),
 })
 
 export const vaultMarker = z.strictObject({
@@ -84,6 +93,7 @@ export const vaultMarker = z.strictObject({
 })
 
 export type Run = z.infer<typeof run>
+export type Settings = z.infer<typeof settings>
 export type Sources = z.infer<typeof sources>
 
 // 공고 찾기에서 보고 뺀 공고(조건이 안 맞음, 마감). 다음 실행 때 상세를 다시 열지 않게 거른다.

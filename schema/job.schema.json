@@ -321,6 +321,13 @@
         "skipped"
       ]
     },
+    "skipReason": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "note": {
       "type": "string"
     },

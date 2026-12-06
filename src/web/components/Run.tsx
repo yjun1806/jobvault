@@ -7,7 +7,7 @@ import { Badge } from './ui.tsx'
 import { runStatusLabel, runStatusTone } from '../lib/labels.ts'
 import { useSave, SaveStatus } from './forms.tsx'
 
-export type RunTask = 'find-jobs' | 'update-jobs' | 'import-resume' | 'update-application'
+export type RunTask = 'find-jobs' | 'update-jobs' | 'import-resume' | 'update-application' | 'prep-application'
 type Request = { task: RunTask; target?: string | null; ids?: string[]; note?: string | null }
 
 const TASK_TITLE: Record<RunTask, string> = {
@@ -15,6 +15,7 @@ const TASK_TITLE: Record<RunTask, string> = {
   'update-jobs': '공고 업데이트',
   'import-resume': '이력서 읽기',
   'update-application': '지원 기록 채우기',
+  'prep-application': '지원 준비',
 }
 
 const Ctx = createContext<(r: Request) => void>(() => {})
@@ -42,7 +43,7 @@ function RunDialog({ req, state, onClose }: { req: Request; state: VaultState; o
   useEffect(() => {
     if (req.task === 'find-jobs' || req.task === 'update-jobs') void api.todo(req.task, req.ids).then(setTodo).catch(() => setTodo(null))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const needsBrowser = req.task !== 'import-resume' && req.task !== 'update-application'
+  const needsBrowser = req.task !== 'import-resume' && req.task !== 'update-application' && req.task !== 'prep-application'
   const browser = useBrowser()
   const noBrowser = needsBrowser && browser.info !== null && !browser.info.installed
   const sourceOn = Object.entries(state.singles.sources?.skills ?? {}).some(([k, v]) => v.enabled && k.startsWith('source-'))
@@ -369,6 +370,14 @@ function RunPreview({ req, state, todo }: { req: Request; state: VaultState; tod
       <div className="app-preview">
         <p>이 내용을 읽고 지원 기록의 단계, 다음 일정, 기록, 결과를 채웁니다.</p>
         <blockquote className="app-preview__quote">{req.note}</blockquote>
+      </div>
+    )
+  }
+  if (req.task === 'prep-application') {
+    return (
+      <div className="app-preview">
+        <p>이 공고의 요건과 내 이력을 맞춰, 강조할 경험과 부족한 점, 면접에서 물을 것을 정리합니다. 이력에 있는 사실만 씁니다.</p>
+        <p className="app-muted">이미 만든 준비 메모가 있으면 새로 만든 것으로 바뀝니다.</p>
       </div>
     )
   }

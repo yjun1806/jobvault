@@ -40,6 +40,7 @@ export function Sources({ state }: { state: VaultState }) {
         </div>
       </div>
       <Section title="공고 소스" actions={<SearchOptions state={state} />}>
+        <AutoRun state={state} />
         <SkillGrid skills={jobSkills} state={state} loading={skills === null} empty="아직 공고 소스 스킬이 없습니다. git pull로 받으면 나타납니다." />
       </Section>
       <Section title="회사 채용 사이트" divided actions={<CareerMasterSwitch state={state} />}>
@@ -61,6 +62,7 @@ function SearchOptions({ state }: { state: VaultState }) {
   const put = (next: Partial<typeof search>, nextModel = model) => void save.run(() => api.putSingle('settings', {
     defaultAgent: cur?.defaultAgent ?? null, browser: cur?.browser ?? 'ego-lite', mapSite: cur?.mapSite ?? 'naver', theme: cur?.theme ?? 'system',
     search: { ...search, ...next }, claudeModel: nextModel,
+    schedule: cur?.schedule ?? { enabled: false, time: '09:00' }, notify: cur?.notify ?? true,
   }))
   return (
     <div className="app-searchopts">
@@ -80,6 +82,38 @@ function SearchOptions({ state }: { state: VaultState }) {
           </select>
         </label>
       ) : null}
+      <SaveStatus state={save.state} />
+    </div>
+  )
+}
+
+// 매일 자동으로 새 공고 찾기와 끝 알림. 설정 파일에 저장하고, 예약은 서버(src/server/scheduler.ts)가 한다
+function AutoRun({ state }: { state: VaultState }) {
+  const cur = state.singles.settings
+  const schedule = cur?.schedule ?? { enabled: false, time: '09:00' }
+  const notify = cur?.notify ?? true
+  const save = useSave()
+  const put = (next: { schedule?: typeof schedule; notify?: boolean }) => void save.run(() => api.putSingle('settings', {
+    defaultAgent: cur?.defaultAgent ?? null, browser: cur?.browser ?? 'ego-lite', mapSite: cur?.mapSite ?? 'naver', theme: cur?.theme ?? 'system',
+    search: cur?.search ?? { sort: 'latest', limitPerSite: 30, limitPerRun: 30 }, claudeModel: cur?.claudeModel ?? 'sonnet',
+    schedule: next.schedule ?? schedule, notify: next.notify ?? notify,
+  }))
+  return (
+    <div className="app-searchopts" style={{ marginBottom: 'var(--space-16)' }}>
+      <span className="app-searchopts__limit">
+        <span>매일 자동으로 찾기</span>
+        <Switch label="매일 자동으로 새 공고 찾기" checked={schedule.enabled} onChange={(enabled) => put({ schedule: { ...schedule, enabled } })} />
+      </span>
+      <label className="app-searchopts__limit">
+        <span>시각</span>
+        <input className="ui-input ui-input--sm" type="time" style={{ width: 'auto' }} value={schedule.time} disabled={!schedule.enabled} aria-label="자동으로 찾는 시각"
+          onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) put({ schedule: { ...schedule, time: e.target.value } }) }} />
+      </label>
+      <span className="app-searchopts__limit">
+        <span>끝나면 알림</span>
+        <Switch label="조사가 끝나면 알림" checked={notify} onChange={(v) => put({ notify: v })} />
+      </span>
+      <span className="app-saved">구직관리가 켜져 있을 때만 돕니다</span>
       <SaveStatus state={save.state} />
     </div>
   )

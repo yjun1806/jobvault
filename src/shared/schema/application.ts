@@ -45,6 +45,13 @@ export const application = z.strictObject({
     improve: z.array(nonEmpty),
     lessons: z.array(nonEmpty),
   }).nullable(),
+  // 지원 준비(에이전트가 만든 메모): 이 공고에 강조할 경험, 부족한 점과 답할 방법, 면접에서 회사에 물을 것. 없으면 null
+  prep: z.strictObject({
+    strengths: z.array(nonEmpty),
+    weaknesses: z.array(nonEmpty),
+    questions: z.array(nonEmpty),
+    at: isoDateTime,
+  }).nullable().default(null),
 })
 
 export type Application = z.infer<typeof application>

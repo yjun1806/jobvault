@@ -10,6 +10,7 @@ import { check } from '../core/check.ts'
 import { abs } from '../core/store.ts'
 import { listSkills, type SkillInfo } from '../core/skills.ts'
 import { computeTodo } from '../core/todo.ts'
+import { notifyRunEnd } from './notifier.ts'
 
 export type AgentId = 'claude-code' | 'codex'
 // auth: subscription = 유료 구독 계정으로 로그인됨(이때만 쓴다), free-plan = 무료 계정, api-key = API 키로 로그인됨, logged-out = 로그인 안 됨
@@ -131,13 +132,14 @@ export function detectBrowser(fresh = false): BrowserInfo {
 }
 
 // 에이전트 한 번으로 끝나는 일. 조사 두 가지(새 공고 찾기, 공고 업데이트)는 아래 startResearch 가 한다
-export type Task = 'research-company' | 'import-resume' | 'commute' | 'update-application'
+export type Task = 'research-company' | 'import-resume' | 'commute' | 'update-application' | 'prep-application'
 
 const TASK_TEXT: Record<Task, { skill: string; what: string }> = {
   'research-company': { skill: 'research-company', what: '관심 공고의 회사를 조사한다(평판, 성장성, 복지, 출퇴근)' },
   'import-resume': { skill: 'resume-import', what: '올린 이력서를 읽어 내 정보(이름, 지금 상황, 경력 연수, 기술)와 경력, 프로젝트를 채운다' },
   commute: { skill: 'commute', what: '회사마다 출퇴근 시간을 잰다' },
   'update-application': { skill: 'application-update', what: '사용자가 적은 소식을 지원 기록에 반영한다(단계, 다음 일정, 기록, 결과)' },
+  'prep-application': { skill: 'prep-application', what: '대상 지원 기록의 지원 준비 메모(강조할 경험, 부족한 점과 답할 방법, 면접에서 물을 것)를 만들어 prep 칸에만 쓴다' },
 }
 
 function buildPrompt(runId: string, task: Task, skills: string[], target: string | null, root: string, note: string | null = null): string {
@@ -283,6 +285,7 @@ function closeIfOpen(root: string, id: string, status: 'done' | 'failed' | 'stop
   const bad = check(root).issues.filter((i) => i.level === 'error')
   const final = bad.length > 0 && status === 'done' ? 'check-failed' : status
   ops.finishRun(root, id, final, [...errors, ...bad.slice(0, 20).map((i) => `${i.file} ${i.path}: ${i.message}`)], 'system')
+  notifyRunEnd(root, id, final)
 }
 
 // 서버가 켜질 때: 화면 버튼으로 시작했는데 붙어 있는 에이전트가 없는 실행은 닫는다.

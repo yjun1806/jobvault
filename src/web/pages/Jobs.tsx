@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { HiringSteps, HiringTags } from '../components/Hiring.tsx'
-import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut } from '@phosphor-icons/react'
-import { Drawer, DSection, PeekLink, DecisionStrip } from '../components/Drawer.tsx'
+import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut, CaretDown, CaretUp } from '@phosphor-icons/react'
+import { Drawer, DSection, PeekLink, DecisionStrip, usePeek } from '../components/Drawer.tsx'
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus } from '../components/forms.tsx'
 import { todayIso } from '../lib/format.ts'
@@ -14,8 +14,19 @@ import { daysUntil, experienceText, monthDay, monthDayTime } from '../lib/format
 import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } from '../lib/labels.ts'
 import { Commute } from '../components/CommuteLazy.tsx'
 import { placeLine, stationAccess, routeText } from '../lib/access.ts'
+import { LOW_FIT_BELOW, isLowFit, neighborId, passesFilter, staleJobs, stepId, suggestAvoid, triagePatch, type Triage, type TriageFilter } from '../lib/triage.ts'
+import { AvoidSuggestions, RowTriage, SkipAsk, StaleBanner, TRIAGE_OPTS, type PickFn } from '../components/JobTriage.tsx'
 
-type Filter = 'new' | 'interested' | 'later' | 'skipped' | 'all'
+const DISMISSED_KEY = 'jobvault.dismissedAvoid'
+// 「넣지 않기」로 닫은 제안의 키. 저장된 값이 깨졌으면 빈 것으로 본다
+function readDismissed(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]')
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+  } catch { return new Set() }
+}
+
+type Filter = TriageFilter
 type Sort = 'fit' | 'due' | 'recent'
 
 export function Jobs({ state, selectedId, fresh }: { state: VaultState; selectedId: string | null; fresh: (key: string) => boolean }) {
@@ -43,8 +54,110 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
           : b.createdAt.localeCompare(a.createdAt))
   }, [all, filter, sort, q, state.companies]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 적합도가 낮은 공고는 「분류 전」과 「제외 빼고」에서만 목록 끝에 모은다
+  const { main, low } = useMemo(() => {
+    const group = filter === 'all' || filter === 'new'
+    return { main: group ? rows.filter((j) => !isLowFit(j)) : rows, low: group ? rows.filter(isLowFit) : [] }
+  }, [rows, filter])
+  const [showLow, setShowLow] = useState(false)
+  const shown = useMemo(() => (showLow ? [...main, ...low] : main), [main, low, showLow])
+
   const selected = selectedId ? state.jobs[selectedId] : undefined
   const duplicates = all.filter((j) => j.possibleDuplicateOf.length > 0)
+
+  const save = useSave()
+  const peek = usePeek()
+  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null } | null>(null)
+  const [dismissed, setDismissed] = useState(readDismissed)
+  const prefs = state.singles.preferences
+  const stale = useMemo(() => staleJobs(all, Date.now()), [all])
+  const suggestion = useMemo(
+    () => (prefs ? suggestAvoid({ jobs: all, skills: prefs.skills, avoid: prefs.avoid, dismissed }) : { stack: [], custom: [] }),
+    [all, prefs, dismissed],
+  )
+
+  // 분류가 바뀐 뒤 지금 거르기에서 빠지면 선택은 다음 공고로 넘기고, 제외면 이유를 묻는다
+  const afterPick = (job: Job, next: Triage, rect: DOMRect | null) => {
+    if (job.id === selectedId && !passesFilter(filter, next)) {
+      const to = neighborId(shown.map((j) => j.id), job.id)
+      window.location.hash = to ? href('jobs', to) : href('jobs')
+    }
+    if (next === 'skipped') setAsk({ id: job.id, rect })
+  }
+  const pick: PickFn = (job, v, rect) => {
+    const patch = triagePatch(job.triage, v)
+    afterPick(job, patch.triage, rect)
+    void save.run(() => api.patchJob(job.id, patch), patch.triage === 'new' ? '분류를 풀었습니다' : `${triageLabel[patch.triage]}로 저장했습니다`)
+  }
+  const setReason = (reason: string) => {
+    const target = ask ? state.jobs[ask.id] : undefined
+    setAsk(null)
+    if (target?.triage === 'skipped') void save.run(() => api.patchJob(target.id, { skipReason: reason }), `제외 이유를 「${reason}」로 저장했습니다`)
+  }
+  const addAvoid = (items: { text: string }[]) => {
+    if (!prefs) return
+    const avoid = [...prefs.avoid, ...items.map((i) => i.text).filter((x) => !prefs.avoid.includes(x))]
+    void save.run(() => api.putSingle('preferences', { ...prefs, avoid }), '피할 것에 넣었습니다')
+  }
+  const dismiss = (items: { key: string }[]) => {
+    const next = new Set([...dismissed, ...items.map((i) => i.key)])
+    try { localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next])) } catch { /* 저장이 막혀도 이번 화면에서는 숨긴다 */ }
+    setDismissed(next)
+  }
+  const moveStale = () => void save.run(async () => {
+    for (const j of stale) await api.patchJob(j.id, { triage: 'later' })
+  }, `${stale.length}건을 보류로 옮겼습니다`)
+
+  // 입력 칸에 포커스가 없을 때: j/k(목록에서는 위아래 화살표도)로 선택 이동, i 관심, l 보류, x 제외, u 분류 풀기
+  const live = useRef({ shown, selectedId, jobs: state.jobs, pick, asking: false, peeking: false })
+  live.current = { shown, selectedId, jobs: state.jobs, pick, asking: ask !== null, peeking: peek.stack.length > 0 }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const L = live.current
+      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || L.asking || L.peeking) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
+      if (document.querySelector('.ui-dialog')) return
+      const sel = L.selectedId ? L.jobs[L.selectedId] : undefined
+      const step = e.key === 'j' || (!sel && e.key === 'ArrowDown') ? 1 : e.key === 'k' || (!sel && e.key === 'ArrowUp') ? -1 : null
+      if (step) {
+        e.preventDefault()
+        const to = stepId(L.shown.map((j) => j.id), L.selectedId, step)
+        if (to && to !== L.selectedId) window.location.hash = href('jobs', to)
+        return
+      }
+      if (!sel) return
+      const target = ({ i: 'interested', l: 'later', x: 'skipped' } as const)[e.key as 'i' | 'l' | 'x']
+      if (target) {
+        e.preventDefault()
+        L.pick(sel, target, document.querySelector('.app-dhead [data-kind="skipped"]')?.getBoundingClientRect() ?? null)
+      } else if (e.key === 'u' && sel.triage !== 'new') {
+        e.preventDefault()
+        L.pick(sel, sel.triage, null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const renderRow = (j: Job) => {
+    const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
+    return (
+      <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} data-viewed={j.viewedAt ? 'true' : undefined} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
+        <td>
+          <a className="app-link" href={href('jobs', j.id)}>
+            <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} /></span>
+            <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
+          </a>
+        </td>
+        <td className="app-wide-only">{experienceText(j.experience)}</td>
+        <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
+        <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
+        <td><Fit score={j.fit?.score} /></td>
+        <td className="app-hide-narrow app-rowact-cell"><RowTriage job={j} onPick={pick} /></td>
+      </tr>
+    )
+  }
 
   if (all.length === 0) {
     return <Empty icon={MagnifyingGlass} title="아직 공고가 없습니다" text="위쪽의 「새 공고 찾기」를 누르거나, 에이전트에게 「새 공고 찾아 줘」라고 말해 보세요." />
@@ -82,39 +195,37 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
                 {f === 'all' ? `제외 빼고 ${counts.all - counts.skipped}` : `${triageLabel[f]} ${counts[f]}`}
               </button>
             ))}
+            <SaveStatus state={save.state} />
           </div>
 
+          <StaleBanner count={stale.length} onMove={moveStale} />
+          <AvoidSuggestions stack={suggestion.stack} custom={suggestion.custom} onAdd={addAvoid} onDismiss={dismiss} />
           {duplicates.length > 0 ? <DuplicateAlert pairs={duplicates.flatMap((d) => d.possibleDuplicateOf.filter((x) => state.jobs[x]).map((x) => [d, state.jobs[x]!] as const))} coName={coName} /> : null}
 
           <div className="app-tablebox">
             <table className="ui-table">
-              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th></tr></thead>
+              <thead><tr><th scope="col">공고</th><th scope="col" className="app-wide-only">경력</th><th scope="col" className="app-wide-only">마감</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col" className="app-hide-narrow"><span className="ui-sr-only">분류</span></th></tr></thead>
               <tbody>
-                {rows.map((j) => {
-                  const soon = j.deadline.date ? daysUntil(j.deadline.date) : null
-                  return (
-                    <tr key={j.id} className={`app-row${fresh(`jobs/${j.id}`) ? ' app-row--fresh' : ''}`} data-viewed={j.viewedAt ? 'true' : undefined} aria-selected={j.id === selectedId} onClick={() => { window.location.hash = href('jobs', j.id) }}>
-                      <td>
-                        <a className="app-link" href={href('jobs', j.id)}>
-                          <span className="ui-table__primary">{j.title}{j.viewedAt ? <span className="ui-sr-only">(열어 봄)</span> : null} <JobFlags job={j} /><HiringTags job={j} /></span>
-                          <span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span>
-                        </a>
-                      </td>
-                      <td className="app-wide-only">{experienceText(j.experience)}</td>
-                      <td className="app-wide-only">{j.deadline.date ? <span style={soon !== null && soon <= 3 ? { color: 'var(--warning-text)', fontWeight: 500 } : undefined}>{monthDay(j.deadline.date)}</span> : j.deadline.rolling ? '상시' : '—'}</td>
-                      <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
-                      <td><Fit score={j.fit?.score} /></td>
-                    </tr>
-                  )
-                })}
+                {main.map(renderRow)}
+                {low.length > 0 ? (
+                  <tr className="app-lowrow">
+                    <td colSpan={6}>
+                      <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" aria-expanded={showLow} onClick={() => setShowLow(!showLow)}>
+                        {showLow ? <CaretUp size={16} aria-hidden /> : <CaretDown size={16} aria-hidden />}적합도 {LOW_FIT_BELOW}점 아래 {low.length}건
+                      </button>
+                    </td>
+                  </tr>
+                ) : null}
+                {showLow ? low.map(renderRow) : null}
               </tbody>
             </table>
-            {rows.length === 0 ? <Empty compact icon={MagnifyingGlass} title="조건에 맞는 공고가 없습니다" text="거르기를 바꾸거나 검색어를 지워 보세요." /> : null}
+            {shown.length === 0 && low.length === 0 ? <Empty compact icon={MagnifyingGlass} title="조건에 맞는 공고가 없습니다" text="거르기를 바꾸거나 검색어를 지워 보세요." /> : null}
           </div>
         </div>
 
       </div>
-      {selected ? <JobDrawer job={selected} state={state} onClose={() => { window.location.hash = href('jobs') }} /> : null}
+      {selected ? <JobDrawer job={selected} state={state} onClose={() => { window.location.hash = href('jobs') }} onTriage={afterPick} /> : null}
+      {ask ? <SkipAsk rect={ask.rect} onReason={setReason} onClose={() => setAsk(null)} /> : null}
     </>
   )
 }
@@ -126,7 +237,7 @@ function sideBySide(a: number, b: number): boolean {
 
 // 공고 상세. 맨 위는 「지원할까?」에 답하는 판단 띠(적합도, 마감, 출퇴근, 회사 평판),
 // 그 아래로 판단 근거, 하는 일, 자격, 회사를 읽는 차례로 둔다. 분류와 지원은 머리에 있어 어디서든 누른다
-export function JobDrawer({ job, state, onClose, level }: { job: Job; state: VaultState; onClose: () => void; level?: number }) {
+export function JobDrawer({ job, state, onClose, level, onTriage }: { job: Job; state: VaultState; onClose: () => void; level?: number; onTriage?: (job: Job, next: Triage, rect: DOMRect | null) => void }) {
   const company = state.companies[job.companyId]
   const flags = jobFlags(job)
   const changeFields = flags.isUp ? job.change!.fields : null
@@ -161,7 +272,7 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
           {place ? `, ${place}` : ''}
         </p>
         <div className="app-dhead__actions">
-          <TriageControl job={job} />
+          <TriageControl job={job} onTriage={onTriage} />
           <span style={{ flex: 1 }} />
           <ApplyButton job={job} state={state} />
         </div>
@@ -223,19 +334,19 @@ export function JobDrawer({ job, state, onClose, level }: { job: Job; state: Vau
 }
 
 
-function TriageControl({ job }: { job: Job }) {
+function TriageControl({ job, onTriage }: { job: Job; onTriage?: (job: Job, next: Triage, rect: DOMRect | null) => void }) {
   const save = useSave()
-  const opts = [['interested', '관심', BookmarkSimple], ['later', '보류', Clock], ['skipped', '제외', Prohibit]] as const
   // 고른 분류를 다시 누르면 분류 전으로 돌린다
-  const pick = (v: Job['triage']) => {
-    const next = job.triage === v ? 'new' : v
-    void save.run(() => api.patchJob(job.id, { triage: next }), next === 'new' ? '분류를 풀었습니다' : `${triageLabel[next]}로 저장했습니다`)
+  const pick = (v: Triage, rect: DOMRect) => {
+    const patch = triagePatch(job.triage, v)
+    onTriage?.(job, patch.triage, rect)
+    void save.run(() => api.patchJob(job.id, patch), patch.triage === 'new' ? '분류를 풀었습니다' : `${triageLabel[patch.triage]}로 저장했습니다`)
   }
   return (
     <div className="app-triage">
       <div className="app-triage__btns" role="group" aria-label="이 공고를 어떻게 할까요">
-        {opts.map(([v, label, Icon]) => (
-          <button type="button" key={v} className="ui-btn ui-btn--secondary ui-btn--sm app-triage__btn" data-kind={v} aria-pressed={job.triage === v} onClick={() => pick(v)}>
+        {TRIAGE_OPTS.map(([v, label, Icon, key]) => (
+          <button type="button" key={v} className="ui-btn ui-btn--secondary ui-btn--sm app-triage__btn" data-kind={v} aria-pressed={job.triage === v} aria-keyshortcuts={key} title={`${label} (${key})`} onClick={(e) => pick(v, e.currentTarget.getBoundingClientRect())}>
             <Icon size={16} weight={job.triage === v ? 'fill' : 'regular'} aria-hidden />{label}
           </button>
         ))}

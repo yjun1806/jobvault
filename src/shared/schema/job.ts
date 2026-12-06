@@ -56,6 +56,8 @@ export const job = z.strictObject({
     rolling: z.boolean(), // 상시 채용
   }),
   triage: z.enum(['new', 'interested', 'later', 'skipped']),
+  // 제외한 이유(화면의 고르기 목록이거나 직접 적은 글). 제외가 아니면 null
+  skipReason: z.string().nullable().default(null),
   note: z.string(),
   fit: fit.nullable(),
   runId: runId.nullable(),

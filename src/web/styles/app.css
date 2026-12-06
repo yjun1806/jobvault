@@ -444,6 +444,20 @@
   .app-triage__btn { justify-content: center; }
   .app-triage__btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
   .app-triage__btn[data-kind="skipped"][aria-pressed="true"] { border-color: var(--border-strong); background: var(--surface-sunken); color: var(--text-2); }
+  /* 목록 줄의 분류 버튼: 줄에 올리거나 포커스가 갈 때만 보이고, 이미 고른 분류는 늘 보인다 */
+  .app-rowact-cell { width: 1%; white-space: nowrap; }
+  .app-rowact { display: inline-flex; gap: var(--space-4); }
+  .app-rowact__btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-smooth-out); }
+  .app-row:hover .app-rowact__btn, .app-row:focus-within .app-rowact__btn, .app-rowact__btn[aria-pressed="true"] { opacity: 1; }
+  .app-rowact__btn[aria-pressed="true"] { color: var(--accent-text); }
+  .app-rowact__btn[data-kind="skipped"][aria-pressed="true"] { color: var(--text-2); }
+  .app-lowrow td { background: var(--surface-sunken); }
+  .app-lowrow .ui-btn { color: var(--text-2); }
+  .app-banner__line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); }
+  .app-banner__btns { display: inline-flex; gap: var(--space-8); }
+  .app-skipask__list { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+  .app-skipask__own { display: flex; gap: var(--space-8); }
+  .app-skipask__own .ui-input { flex: 1; min-width: 0; }
   .app-map-exit { padding: 1px 6px; border-radius: var(--radius-sm); background: #f6c344; color: #1d2228; font: 700 11px/14px var(--font-sans); white-space: nowrap; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
   .app-commute__views { position: absolute; left: var(--space-8); top: var(--space-8); display: flex; padding: 2px; gap: 2px; border-radius: var(--radius-md); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
   .app-commute__views button { padding: var(--space-4) var(--space-10, 10px); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font: 500 12px/18px var(--font-sans); cursor: pointer; }

@@ -67,6 +67,8 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
       theme: cur?.theme ?? 'system',
       ...(cur?.search ? { search: cur.search } : {}),
       ...(cur?.claudeModel ? { claudeModel: cur.claudeModel } : {}),
+      ...(cur?.schedule ? { schedule: cur.schedule } : {}),
+      ...(cur ? { notify: cur.notify } : {}),
     })).then((ok) => { if (ok) next() })
   }
 
