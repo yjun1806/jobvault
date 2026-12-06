@@ -267,7 +267,7 @@ export function mountWriteApi(app: Hono, root: string, repoRoot: string) {
 
   app.get('/api/skills', (c) => c.json(listSkills(repoRoot).map(({ dir: _d, ...rest }) => rest)))
 
-  // 조사 사이트 아이콘(처음 한 번 사이트에서 받아 .cache/icons 에 둔다). <img> 가 불러 머리글을 붙일 수 없어 GET 으로 둔다
+  // 조사 사이트 아이콘(스킬 폴더의 icon 파일, 없으면 처음 한 번 사이트에서 받아 .cache/icons 에 둔다). <img> 가 불러 머리글을 붙일 수 없어 GET 으로 둔다
   app.get('/api/skills/:name/icon', async (c) => {
     const found = listSkills(repoRoot).find((x) => x.name === c.req.param('name'))
     const skill = found ? trustedSkill(repoRoot, found) : null

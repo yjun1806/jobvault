@@ -1,5 +1,5 @@
-// 조사 사이트의 아이콘(파비콘)을 처음 한 번 받아 저장소의 .cache/icons 에 두고 쓴다.
-// 다른 회사의 로고 파일을 저장소에 넣지 않으려고, 각자의 컴퓨터에서 받아 쓴다(.cache 는 git에 올리지 않는다)
+// 조사 사이트의 아이콘(파비콘). 스킬 폴더의 icon.<확장자>(저장소에 들어 있음)를 먼저 쓰고,
+// 없으면(새로 더한 스킬) 처음 한 번 사이트에서 받아 .cache/icons 에 두고 쓴다(.cache 는 git에 올리지 않는다)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -41,6 +41,11 @@ async function download(url: string): Promise<{ body: Buffer; ext: string } | nu
 
 export async function siteIcon(repoRoot: string, name: string, site: string): Promise<{ body: Buffer; type: string } | null> {
   if (!/^[a-z0-9-]+$/.test(name) || !/^https:\/\//.test(site)) return null
+  const bundled = join(repoRoot, '.agents', 'skills', name)
+  for (const ext of Object.keys(TYPES).filter((e) => e !== 'svg')) {
+    const file = join(bundled, `icon.${ext}`)
+    if (existsSync(file)) return { body: readFileSync(file), type: TYPES[ext]! }
+  }
   const dir = join(repoRoot, '.cache', 'icons')
   for (const ext of Object.keys(TYPES)) {
     const file = join(dir, `${name}.${ext}`)

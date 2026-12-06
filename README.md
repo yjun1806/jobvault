@@ -49,21 +49,21 @@ jobvault는 세 가지 위에서 돕니다. 사이트는 **ego lite 브라우저
 
 | 사이트 | 주로 찾는 공고 | 로그인 |
 | --- | --- | --- |
-| [원티드](https://www.wanted.co.kr) | 경력, 스타트업과 IT 기업 | 필요 없음 |
-| [사람인](https://www.saramin.co.kr) | 신입부터 경력까지 전 업종 | 필요 없음 |
-| [잡코리아](https://www.jobkorea.co.kr) | 신입부터 경력까지 전 업종 | 필요 없음 |
-| [점핏](https://jumpit.saramin.co.kr) | 개발 직군 | 필요 없음 |
-| [그룹바이](https://groupby.kr) | 스타트업 개발 직군 | 필요 없음 |
-| [링커리어](https://linkareer.com) | 신입, 인턴 | 필요 없음 |
-| [리멤버](https://career.rememberapp.co.kr) | 경력 | 필요 |
+| <img src=".agents/skills/source-wanted/icon.png" width="16" height="16" alt=""> [원티드](https://www.wanted.co.kr) | 경력, 스타트업과 IT 기업 | 필요 없음 |
+| <img src=".agents/skills/source-saramin/icon.png" width="16" height="16" alt=""> [사람인](https://www.saramin.co.kr) | 신입부터 경력까지 전 업종 | 필요 없음 |
+| <img src=".agents/skills/source-jobkorea/icon.png" width="16" height="16" alt=""> [잡코리아](https://www.jobkorea.co.kr) | 신입부터 경력까지 전 업종 | 필요 없음 |
+| <img src=".agents/skills/source-jumpit/icon.png" width="16" height="16" alt=""> [점핏](https://jumpit.saramin.co.kr) | 개발 직군 | 필요 없음 |
+| <img src=".agents/skills/source-groupby/icon.png" width="16" height="16" alt=""> [그룹바이](https://groupby.kr) | 스타트업 개발 직군 | 필요 없음 |
+| <img src=".agents/skills/source-linkareer/icon.png" width="16" height="16" alt=""> [링커리어](https://linkareer.com) | 신입, 인턴 | 필요 없음 |
+| <img src=".agents/skills/source-remember/icon.png" width="16" height="16" alt=""> [리멤버](https://career.rememberapp.co.kr) | 경력 | 필요 |
 | 회사 채용 페이지 | 가고 싶은 회사를 직접 더해 지켜봄. 그리팅, 그린하우스, 레버와 자체 채용 페이지 | 필요 없음 |
 
 **회사 조사**
 
 | 출처 | 알아내는 것 | 로그인 |
 | --- | --- | --- |
-| [블라인드](https://www.teamblind.com/kr/) | 현직자 평판, 분위기 | 필요. 리뷰를 써야 다 보이는 경우가 있음 |
-| [잡플래닛](https://www.jobplanet.co.kr) | 평점, 항목별 점수, 추천율, 성장 가능성, 리뷰 | 필요. 무료 계정은 점수와 통계까지, 리뷰 본문은 멤버십이나 리뷰 작성 뒤에 보임 |
+| <img src=".agents/skills/company-blind/icon.png" width="16" height="16" alt=""> [블라인드](https://www.teamblind.com/kr/) | 현직자 평판, 분위기 | 필요. 리뷰를 써야 다 보이는 경우가 있음 |
+| <img src=".agents/skills/company-jobplanet/icon.png" width="16" height="16" alt=""> [잡플래닛](https://www.jobplanet.co.kr) | 평점, 항목별 점수, 추천율, 성장 가능성, 리뷰 | 필요. 무료 계정은 점수와 통계까지, 리뷰 본문은 멤버십이나 리뷰 작성 뒤에 보임 |
 | 공개 정보 | 회사 홈페이지, 뉴스, 투자 기사, 공시로 하는 일, 규모, 성장성, 주소 | 필요 없음 |
 
 블라인드와 잡플래닛은 계정 등급에 따라 보이는 리뷰가 다릅니다. jobvault는 내 계정에 보이는 것만 읽고, 가려진 리뷰를 풀려고 결제하거나 리뷰를 쓰지 않습니다. 일부만 읽었으면 회사 조사 결과에 「리뷰 3건만 봄」처럼 읽은 범위를 남기고, 평점 하나로 평판을 단정하지 않습니다.
