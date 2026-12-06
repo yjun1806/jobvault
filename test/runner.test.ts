@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as ops from '../src/core/ops.ts'
-import { subscriptionEnv, closeOrphanRuns, closeIfOpen, errorKeys, rememberBaseline, claudePermissions, commandFor, READERS, buildPrompt, workPrompt, UNTRUSTED_WEB } from '../src/server/runner.ts'
+import { subscriptionEnv, closeOrphanRuns, closeIfOpen, errorKeys, rememberBaseline, claudePermissions, commandFor, CLAUDE_TOOL_GUIDE, READERS, buildPrompt, workPrompt, UNTRUSTED_WEB } from '../src/server/runner.ts'
 import { readRunLog } from '../src/server/runlog.ts'
 
 const KEYS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'CLAUDE_CODE_USE_BEDROCK']
@@ -145,3 +145,20 @@ describe('에이전트 권한', () => {
     }
   })
 })
+
+describe('Claude Code에게 도구 범위를 먼저 알린다', () => {
+  it('시스템 지시에 허용 도구 안내를 붙인다', () => {
+    const c = commandFor('claude-code', '할 일', '/repo', '/repo/data', 'find-jobs')
+    const i = c.args.indexOf('--append-system-prompt')
+    expect(i).toBeGreaterThan(-1)
+    expect(c.args[i + 1]).toBe(CLAUDE_TOOL_GUIDE)
+  })
+  it('안내에 적은 셸 명령은 실제로도 막혀 있다', () => {
+    expect(claudePermissions('/tmp/d', 'find-jobs').disallowed).toEqual(expect.arrayContaining(['Bash(cat:*)', 'Bash(cp:*)', 'Bash(mv:*)']))
+  })
+  it('Codex에는 붙이지 않는다', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'jv-codex-'))
+    expect(commandFor('codex', '할 일', repo, join(repo, 'data'), 'find-jobs').args).not.toContain('--append-system-prompt')
+  })
+})
+

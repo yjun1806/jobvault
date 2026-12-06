@@ -54,7 +54,12 @@ function fromClaude(j: Record<string, unknown>): LogLine[] {
   } else if (j.type === 'user' && Array.isArray(msg?.content)) {
     // 도구 결과는 오류일 때만 보인다(이력서 내용 같은 긴 결과를 화면에 쏟지 않는다)
     for (const c of msg.content as Record<string, unknown>[]) {
-      if (c.type === 'tool_result' && c.is_error) out.push({ kind: 'error', text: '도구가 실패했습니다', detail: short(resultText(c.content), 300) })
+      if (c.type === 'tool_result' && c.is_error) {
+        const text = resultText(c.content)
+        // 허용 목록 밖의 명령이 막힌 것은 실패가 아니다. 에이전트는 허용된 도구로 바꿔 이어 간다
+        if (/^Permission to use .+ has been denied|requires approval/i.test(text)) out.push({ kind: 'tool', text: '허용되지 않은 명령이라 건너뜀', detail: short(text.replace(/^Permission to use \w+ with command /, '').replace(/ has been denied\.?$/, ''), 200) })
+        else out.push({ kind: 'error', text: '도구가 실패했습니다', detail: short(text, 300) })
+      }
     }
   } else if (j.type === 'result') {
     if (j.is_error || (typeof j.subtype === 'string' && j.subtype !== 'success')) out.push({ kind: 'error', text: '에이전트가 실패로 끝났습니다', detail: short(String(j.result ?? j.subtype ?? ''), 300) })

@@ -194,6 +194,14 @@ export const READERS = [
   '.agents/skills/auto-heal/scripts/screen.ts',
 ]
 
+// Claude Code에게 먼저 알려 주는 도구 범위. 모르면 cat, ls 같은 셸 명령을 먼저 써 보고 거절당한 뒤에야 읽기 도구로 바꾼다
+export const CLAUDE_TOOL_GUIDE = [
+  '이 실행에서 쓸 수 있는 도구:',
+  '- 파일 읽기는 Read, 파일 찾기는 Glob, 내용 찾기는 Grep 도구로 한다. 저장소 폴더와 데이터 폴더만 읽힌다.',
+  '- Bash는 pnpm -s jv, pnpm -s check, node scripts/*.ts, node .agents/skills/<스킬>/scripts/*.ts, echo 만 허용된다.',
+  '- cat, sed, head, ls, grep, find, cp, mv 같은 셸 명령과 ; && | for 로 이은 명령은 거절된다. 쓰지 않는다.',
+].join('\n')
+
 export function claudePermissions(root: string, task: string): { allowed: string[]; disallowed: string[] } {
   const web = OFFLINE_TASKS.has(task) ? [] : ['WebFetch', 'WebSearch']
   return {
@@ -230,6 +238,7 @@ export function commandFor(agent: AgentId, prompt: string, repoRoot: string, roo
       bin: 'claude',
       args: ['-p', prompt, '--model', claudeModel(root), '--output-format', 'stream-json', '--verbose',
         ...(outside ? ['--add-dir', root] : []),
+        '--append-system-prompt', CLAUDE_TOOL_GUIDE,
         '--allowedTools', ...perm.allowed, '--disallowedTools', ...perm.disallowed],
     }
   }
