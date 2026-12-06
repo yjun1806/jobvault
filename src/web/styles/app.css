@@ -453,6 +453,10 @@
   .app-rowact__btn { opacity: 0; transition: opacity var(--duration-fast) var(--ease-smooth-out); }
   .app-row:hover .app-rowact__btn, .app-row:focus-within .app-rowact__btn, .app-rowact__btn[aria-pressed="true"] { opacity: 1; }
   .app-rowact__btn[aria-pressed="true"] { color: var(--accent-text); }
+  /* 줄 분류 버튼의 말풍선은 기다리지 않고 바로 뜬다. 버튼이 보일 때만 */
+  .app-rowact__tip:hover > .ui-tooltip, .app-rowact__tip:focus-within > .ui-tooltip { transition-delay: 0s; transition-duration: var(--duration-micro); }
+  .app-row:not(:hover):not(:focus-within) .app-rowact__tip:not(:has([aria-pressed="true"])) > .ui-tooltip { display: none; }
+  .app-rowact__tip .ui-kbd { margin-left: var(--space-4); background: transparent; color: inherit; border-color: currentColor; opacity: 0.7; }
   .app-rowact__btn[data-kind="skipped"][aria-pressed="true"] { color: var(--text-2); }
   /* 오늘 화면: 분류를 마친 줄은 옅게 남기고, 줄 끝에 분류 결과 배지와 버튼을 둔다 */
   .app-row--done td:not(.app-rowact-cell) { opacity: 0.55; }

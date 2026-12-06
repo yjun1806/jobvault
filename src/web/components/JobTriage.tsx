@@ -18,13 +18,16 @@ export function RowTriage({ job, onPick }: { job: Job; onPick: PickFn }) {
   return (
     <span className="app-rowact" role="group" aria-label={`${job.title} 분류`}>
       {TRIAGE_OPTS.map(([v, label, Icon, key]) => (
-        <button
-          type="button" key={v} className="ui-btn ui-btn--ghost ui-btn--sm ui-btn--icon app-rowact__btn" data-kind={v}
-          aria-label={label} aria-pressed={job.triage === v} aria-keyshortcuts={key} title={`${label} (${key})`}
-          onClick={(e) => { e.stopPropagation(); onPick(job, v, e.currentTarget.getBoundingClientRect()) }}
-        >
-          <Icon size={16} weight={job.triage === v ? 'fill' : 'regular'} aria-hidden />
-        </button>
+        <span key={v} className="ui-tooltip-anchor app-rowact__tip">
+          <button
+            type="button" className="ui-btn ui-btn--ghost ui-btn--sm ui-btn--icon app-rowact__btn" data-kind={v}
+            aria-label={label} aria-pressed={job.triage === v} aria-keyshortcuts={key}
+            onClick={(e) => { e.stopPropagation(); onPick(job, v, e.currentTarget.getBoundingClientRect()) }}
+          >
+            <Icon size={16} weight={job.triage === v ? 'fill' : 'regular'} aria-hidden />
+          </button>
+          <span className="ui-tooltip" aria-hidden>{label} <span className="ui-kbd">{key.toUpperCase()}</span></span>
+        </span>
       ))}
     </span>
   )
