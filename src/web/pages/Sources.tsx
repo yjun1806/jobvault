@@ -10,6 +10,7 @@ import { useSave, SaveStatus, Switch, Segmented } from '../components/forms.tsx'
 import { saveSettings } from '../lib/settings.ts'
 import { useSkills } from '../components/skills/useSkills.ts'
 import { SkillGrid } from '../components/skills/SkillGrid.tsx'
+import { HealApproval } from '../components/skills/HealApproval.tsx'
 import { CareerSites, CAREER_SKILL } from '../components/skills/CareerSites.tsx'
 
 export function Sources({ state }: { state: VaultState }) {
@@ -38,6 +39,7 @@ export function Sources({ state }: { state: VaultState }) {
       <Section title="회사 평판과 정보" divided>
         <SkillGrid skills={companySkills} state={state} loading={skills === null} empty="아직 회사 소스 스킬이 없습니다." todo={todo} />
       </Section>
+      <HealApproval />
     </>
   )
 }

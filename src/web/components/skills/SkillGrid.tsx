@@ -2,13 +2,18 @@
 import { ArrowSquareOut } from '@phosphor-icons/react'
 import { SiteLogo } from '../SiteIcon.tsx'
 import type { VaultState } from '../../lib/types.ts'
-import { api, type SkillInfo, type Todo } from '../../lib/api.ts'
+import { api, type HealOverride, type SkillInfo, type Todo } from '../../lib/api.ts'
 import { Badge } from '../ui.tsx'
 import { useSave, SaveStatus, Switch } from '../forms.tsx'
 import { relativeIso } from '../../lib/format.ts'
+import { useHealOverrides } from '../../lib/heal.ts'
+
+// 승인된 고친 판만 쓰이므로 「내가 고친 판」은 승인됐을 때만, 승인 전이면 대기로 적는다
+const healNote = (o: HealOverride | undefined) => (!o ? null : o.approved ? '내가 고친 판' : '고친 판 승인 대기')
 
 export function SkillGrid({ skills, state, loading, empty, todo }: { skills: SkillInfo[]; state: VaultState; loading: boolean; empty: string; todo?: Todo | null }) {
   const save = useSave()
+  const heal = useHealOverrides()
   if (loading) return <div className="ui-skeleton" style={{ height: 120 }} aria-busy="true" />
   if (skills.length === 0) return <p className="app-muted">{empty}</p>
   return (
@@ -23,7 +28,7 @@ export function SkillGrid({ skills, state, loading, empty, todo }: { skills: Ski
             <article className="app-src" key={s.name}>
               <div className="app-src__head">
                 <SiteLogo skill={s} label={s.label} />
-                <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div>{s.local ? <div className="app-src__meta">내가 고친 판</div> : null}</div>
+                <div style={{ flex: 1, minWidth: 0 }}><div className="app-src__name">{s.label}</div>{healNote(heal.find((o) => o.skill === s.name)) ? <div className="app-src__meta">{healNote(heal.find((o) => o.skill === s.name))}</div> : null}</div>
                 <Switch label={`${s.label} 켜기`} checked={on} onChange={(v) => void save.run(() => api.setSource(s.name, v), v ? `${s.label}을 켰습니다` : `${s.label}을 껐습니다`)} />
               </div>
               <p className="app-src__desc">{s.summary}</p>

@@ -6,6 +6,7 @@ import type { Icon } from '@phosphor-icons/react'
 import { href } from '../lib/router.ts'
 import brandMark from '../favicon.svg'
 import type { VaultState } from '../lib/types.ts'
+import { pendingHeal, useHealOverrides } from '../lib/heal.ts'
 import { isNew } from '../../shared/jobState.ts'
 
 // count: 새로 볼 것(강조 배지). total: 들어 있는 수(옅은 숫자)
@@ -13,6 +14,7 @@ type NavItem = { page: string; label: string; icon: Icon; count?: number; total?
 
 export function Shell({ page, title, state, live, dock, children }: { page: string; title: ReactNode; state: VaultState | null; live: boolean; dock?: ReactNode; children: ReactNode }) {
   const newJobs = state ? Object.values(state.jobs).filter((j) => j.mergedInto === null && isNew(j)).length : 0
+  const healPending = pendingHeal(useHealOverrides())
   const apps = state ? Object.keys(state.applications).length : 0
   const resumes = state ? Object.keys(state.resumes).length : 0
   const companies = state ? Object.keys(state.companies).length : 0
@@ -22,7 +24,7 @@ export function Shell({ page, title, state, live, dock, children }: { page: stri
     { page: 'applications', label: '지원', icon: Kanban, total: apps, group: 1 },
     { page: 'resumes', label: '이력서', icon: FileText, total: resumes, group: 1 },
     { page: 'companies', label: '회사', icon: Buildings, total: companies, group: 1 },
-    { page: 'sources', label: '조사 설정', icon: GearSix, group: 2 },
+    { page: 'sources', label: '조사 설정', icon: GearSix, count: healPending, group: 2 },
     { page: 'profile', label: '찾는 조건', icon: Sliders, group: 2 },
   ]
   const errors = state?.issues.filter((i) => i.level === 'error') ?? []

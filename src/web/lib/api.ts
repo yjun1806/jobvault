@@ -1,9 +1,11 @@
 // 서버에 저장하는 요청. 결과는 실시간 알림으로도 돌아오므로 화면은 따로 상태를 고치지 않아도 된다
 export class ApiError extends Error {
   readonly issues: { path: string; message: string }[]
-  constructor(message: string, issues: { path: string; message: string }[] = []) {
+  readonly status: number | null
+  constructor(message: string, issues: { path: string; message: string }[] = [], status: number | null = null) {
     super(message)
     this.issues = issues
+    this.status = status
   }
 }
 
@@ -16,7 +18,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
   })
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; issues?: { path: string; message: string }[] }
-  if (!res.ok || data.ok === false) throw new ApiError(data.message ?? `${method === 'GET' ? '읽지' : '저장하지'} 못했습니다(${res.status})`, data.issues ?? [])
+  if (!res.ok || data.ok === false) throw new ApiError(data.message ?? `${method === 'GET' ? '읽지' : '저장하지'} 못했습니다(${res.status})`, data.issues ?? [], res.status)
   return data as T
 }
 
@@ -53,7 +55,7 @@ export const api = {
   runLog: async (id: string) => {
     const res = await fetch(`/api/runs/${encodeURIComponent(id)}/log`)
     if (res.status === 404) return []
-    if (!res.ok) throw new ApiError(`실행 기록을 읽지 못했습니다(${res.status})`)
+    if (!res.ok) throw new ApiError(`실행 기록을 읽지 못했습니다(${res.status})`, [], res.status)
     return ((await res.json()) as { lines: LogLine[] }).lines
   },
   loginCheck: (kind: 'source' | 'company') => call<{ result: { name: string; label: string; status: 'ok' | 'login_required' | 'unknown' }[] }>('POST', '/api/login-check', { kind }),

@@ -4,6 +4,7 @@ import { isNew, isOpen, isUp } from '../src/shared/jobState.ts'
 import { appForJob, appsByJob, nowIso } from '../src/web/lib/apply.ts'
 import { LOW_FIT_BELOW, isLowFit, staleJobs } from '../src/web/lib/triage.ts'
 import { changedFields } from '../src/web/lib/settings.ts'
+import { diffLines, pendingHeal } from '../src/web/lib/heal.ts'
 
 describe('적합도 기준', () => {
   it('배지 구간과 낮은 적합도 묶음이 같은 경계(80, 55)를 쓴다', () => {
@@ -88,5 +89,24 @@ describe('changedFields', () => {
     expect(changedFields(before, { a: 1, b: { x: [1, 2] }, c: 'k' })).toEqual({})
     expect(changedFields(before, { a: 2, b: { x: [1, 2] }, c: 'k' })).toEqual({ a: 2 })
     expect(changedFields(before, { a: 1, b: { x: [1, 3] }, c: 'z' })).toEqual({ b: { x: [1, 3] }, c: 'z' })
+  })
+})
+
+describe('고친 판 승인 계산', () => {
+  const o = (approved: boolean) => ({ skill: 's', sha: 'x', approved, approvedAt: null, changedSinceApproval: false, files: [], diff: '' })
+
+  it('승인 대기 수는 승인되지 않은 고친 판만 센다', () => {
+    expect(pendingHeal([])).toBe(0)
+    expect(pendingHeal([o(true), o(false), o(false)])).toBe(2)
+  })
+
+  it('diff 줄을 머리말, 구역, 추가, 삭제, 그대로로 가른다', () => {
+    const diff = ['diff --git a/x b/x', 'index 1..2 100644', '--- a/x', '+++ b/x', '@@ -1,2 +1,2 @@', ' same', '-old', '+new', ''].join('\n')
+    expect(diffLines(diff).map((l) => l.kind)).toEqual(['meta', 'meta', 'meta', 'meta', 'hunk', 'ctx', 'del', 'add'])
+    expect(diffLines('')).toEqual([])
+  })
+
+  it('--- 와 +++ 머리는 삭제와 추가로 세지 않는다', () => {
+    expect(diffLines('--- a/x\n+++ b/x').every((l) => l.kind === 'meta')).toBe(true)
   })
 })
