@@ -1,4 +1,5 @@
 // 회사: 공고 목록과 같은 꼴의 표. 줄을 누르면 오른쪽 서랍에 상세가 열린다
+import { CompanyIcon } from '../components/CompanyIcon.tsx'
 import { useMemo, useState } from 'react'
 import { Buildings, MagnifyingGlass } from '@phosphor-icons/react'
 import type { Company, VaultState } from '../lib/types.ts'
@@ -58,7 +59,7 @@ export function Companies({ state, selectedId }: { state: VaultState; selectedId
                 <tr key={c.id} className="app-row" aria-selected={c.id === selectedId} onClick={() => { window.location.hash = href('companies', c.id) }}>
                   <td>
                     <a className="app-link" href={href('companies', c.id)}>
-                      <span className="ui-table__primary">{c.name}</span>
+                      <span className="ui-table__primary app-coname"><CompanyIcon id={c.id} name={c.name} hasHomepage={c.homepage !== null} />{c.name}</span>
                       <span className="ui-table__sub">{c.industry.join(', ') || '분야 모름'}</span>
                     </a>
                   </td>

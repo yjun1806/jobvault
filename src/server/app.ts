@@ -1,4 +1,5 @@
 // 로컬 서버. 127.0.0.1에만 붙는다.
+import { companyIcon } from './icons.ts'
 import type { createUpdater } from './updates.ts'
 type Updater = ReturnType<typeof createUpdater>
 import { existsSync, readFileSync } from 'node:fs'
@@ -39,6 +40,14 @@ export function createApp(vault: Vault, opts: { webDir: string; version: string;
   app.get('/api/health', (c) => c.json({ app: APP_NAME, version: opts.version, root: vault.root, boot: BOOT, clients: liveClients, pid: process.pid }))
 
   app.get('/api/state', (c) => c.json(vault.snapshot()))
+
+  // 회사 아이콘(홈페이지의 파비콘, 처음 한 번 받아 .cache 에 둔다). <img> 가 불러 머리글을 붙일 수 없어 GET 으로 둔다
+  app.get('/api/companies/:id/icon', async (c) => {
+    const company = vault.snapshot().companies[c.req.param('id')] as { homepage?: string | null } | undefined
+    const got = company ? await companyIcon(opts.repoRoot, company.homepage ?? null) : null
+    if (!got) return c.body(null, 404)
+    return c.body(new Uint8Array(got.body), 200, { 'content-type': got.type, 'cache-control': 'max-age=86400', 'x-content-type-options': 'nosniff' })
+  })
 
   // 새 판: 하루 한 번 확인한 결과, 지금 확인, 받기(서버가 꺼졌다 새 판으로 다시 켜진다)
   const updater = opts.updater

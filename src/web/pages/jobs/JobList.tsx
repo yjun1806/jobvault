@@ -1,4 +1,5 @@
 // 공고 표. 줄은 memo로 감싸, 바뀐 공고의 줄만 다시 그린다
+import { CompanyIcon } from '../../components/CompanyIcon.tsx'
 import { memo, type ReactNode } from 'react'
 import { CaretDown, CaretUp, MagnifyingGlass } from '@phosphor-icons/react'
 import { SourceTag } from '../../components/SiteIcon.tsx'
@@ -81,7 +82,7 @@ function CompanyVerdicts({ c }: { c: Company | undefined }) {
   if (!c) return <span className="app-muted">—</span>
   return (
     <PeekLink className="app-colink" item={{ kind: 'company', id: c.id }} href={href('companies', c.id)}>
-      <span className="app-colink__name">{c.name}</span>
+      <span className="app-colink__name"><CompanyIcon id={c.id} name={c.name} hasHomepage={c.homepage !== null} />{c.name}</span>
       <VerdictLines c={c} />
     </PeekLink>
   )

@@ -29,6 +29,7 @@ jobvault:
    찾지 못했으면 `--status not-found`, 사이트가 막히거나 오류면 `--status failed`.
 4. **판정 합치기**: 회사 파일의 `research`에 있는 모든 소스의 `note`를 읽고, 판정과 요약을 다시 써서 `jv company upsert`로 한 번에 쓴다. 이번 소스만 보고 다른 소스의 근거를 지우지 않는다.
    - `summary`, `industry`, `size`, `funding`, `founded`, `address.text`, `homepage`(공개 정보에서 확인한 것)
+   - `homepage`는 회사 공식 사이트의 https 주소로 적는다(채용 플랫폼의 회사 페이지가 아니다). 화면이 이 주소에서 회사 아이콘을 받아 보인다
    - `verdicts.growth`, `verdicts.reputation`, `verdicts.benefits`: `value`(good, ok, weak, unknown), `why`(한 줄 근거), `sourceUrls`(근거 주소. 판단을 내렸으면 하나 이상)
    - `benefits`: 확인된 복지와 근무 조건을 항목 하나에 하나씩 짧게 적는다(「주 1회 재택」, 「시차 출퇴근(8\~11시)」, 「연 120만 원 성장지원 포인트」, 「노트북·모니터 지원」). 공고, 채용 페이지, 기업 태그에서 읽은 것만. 회사 서랍의 복지 구역이 이 목록을 보여 준다
    - `pros`, `cons`: 리뷰에 자주 나오는 장단점을 한 줄 요약으로. 원문을 옮기지 않는다. 복지 항목은 `benefits`에 두고 여기에 되풀이하지 않는다

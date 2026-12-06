@@ -1,4 +1,5 @@
 // 회사 상세 서랍
+import { CompanyIcon } from '../../components/CompanyIcon.tsx'
 import { Question, X, ArrowsClockwise } from '@phosphor-icons/react'
 import type { Company, VaultState } from '../../lib/types.ts'
 import { Badge, Fit } from '../../components/ui.tsx'
@@ -41,7 +42,7 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
           <span style={{ flex: 1 }} />
           <button type="button" className="ui-drawer__close" aria-label="상세 닫기" onClick={onClose}><X size={20} /></button>
         </div>
-        <h3 className="app-dhead__title" id={`company-title-${c.id}`}>{c.name}</h3>
+        <h3 className="app-dhead__title app-coname" id={`company-title-${c.id}`}><CompanyIcon id={c.id} name={c.name} size={32} hasHomepage={c.homepage !== null} />{c.name}</h3>
         {c.summary ? <p className="app-dhead__sub">{c.summary}</p> : null}
         <div className="app-dhead__actions">
           <span className="app-saved">{c.researchedAt ? `${relativeIso(c.researchedAt)} 조사` : '아직 조사 전'}</span>
