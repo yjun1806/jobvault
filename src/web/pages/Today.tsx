@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import { Tray, BookmarkSimple, PaperPlaneTilt, CalendarCheck, Sparkle, MagnifyingGlass } from '@phosphor-icons/react'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { SourceTag } from '../components/SiteIcon.tsx'
@@ -7,7 +8,13 @@ import { href } from '../lib/router.ts'
 import { useRunAgent } from '../components/Run.tsx'
 import { placeLine } from '../lib/access.ts'
 import { daysUntil, longToday, monthDay, relative, relativeIso, todayIso } from '../lib/format.ts'
-import { actorLabel, collectionLabel, josa, stageLabel, stageTone } from '../lib/labels.ts'
+import { actorLabel, collectionLabel, josa, stageLabel, stageTone, triageLabel } from '../lib/labels.ts'
+import { api } from '../lib/api.ts'
+import { useSave, SaveStatus } from '../components/forms.tsx'
+import { RowTriage, SkipAsk, type PickFn } from '../components/JobTriage.tsx'
+import { ApplyOriginalButton, AppliedAsk } from '../components/ApplyButtons.tsx'
+import { triagePatch } from '../lib/triage.ts'
+import { applyTargets, isUrgent, loadTodayPicks, DAILY_PICKS } from '../lib/today.ts'
 
 type Todo = { date: string; title: string; meta: string; tone: 'warning' | 'info' | 'neutral'; badge: string; link: string }
 
@@ -37,7 +44,58 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
   ].filter((t) => t.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6)
 
   const dueThisWeek = todos.filter((t) => daysUntil(t.date) <= 7).length
-  const best = [...newJobs].sort((a, b) => (b.fit?.score ?? -1) - (a.fit?.score ?? -1)).slice(0, 5)
+
+  // 오늘 고를 공고: 하루 동안 고정한다. 공고가 아직 안 읽힌 첫 화면에서는 저장하지 않는다
+  const pickIds = useMemo(() => loadTodayPicks(localStorage, today, jobs, DAILY_PICKS), [today, jobs.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = pickIds.map((id) => state.jobs[id]).filter((j): j is NonNullable<typeof j> => j !== undefined)
+  const picked = picks.filter((j) => j.triage !== 'new').length
+
+  const targets = applyTargets(jobs, apps)
+  const urgent = targets.some((j) => isUrgent(j.deadline.date, daysUntil))
+  const [later, setLater] = useState<ReadonlySet<string>>(new Set())
+  const toConfirm = apps.filter((a) => a.stage === 'preparing' && !later.has(a.id))
+
+  const save = useSave()
+  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null } | null>(null)
+  const pick: PickFn = (job, v, rect) => {
+    const patch = triagePatch(job.triage, v)
+    if (patch.triage === 'skipped') setAsk({ id: job.id, rect })
+    void save.run(() => api.patchJob(job.id, patch), patch.triage === 'new' ? '분류를 풀었습니다' : `${triageLabel[patch.triage]}로 저장했습니다`)
+  }
+  const setReason = (reason: string) => {
+    const target = ask ? state.jobs[ask.id] : undefined
+    setAsk(null)
+    if (target?.triage === 'skipped') void save.run(() => api.patchJob(target.id, { skipReason: reason }), `제외 이유를 「${reason}」로 저장했습니다`)
+  }
+
+  const applySection = targets.length > 0 ? (
+    <Section title="지원할 공고">
+      <ul className="app-todo">
+        {targets.map((j) => {
+          const soon = isUrgent(j.deadline.date, daysUntil)
+          return (
+            <li className="app-todo__row" key={j.id}>
+              <span className={`app-todo__when${soon ? ' app-todo__when--soon' : ''}`}>{j.deadline.date ? `${monthDay(j.deadline.date)} 마감` : j.deadline.rolling ? '상시' : '마감 미정'}</span>
+              <div className="app-todo__what"><a className="app-link" href={href('jobs', j.id)}><span className="app-todo__title">{j.title}</span></a><span className="app-todo__meta">{coName(j.companyId)}</span></div>
+              <ApplyOriginalButton job={j} small />
+            </li>
+          )
+        })}
+      </ul>
+    </Section>
+  ) : null
+  const confirmSection = toConfirm.length > 0 ? (
+    <Section title="지원했는지 확인할 것">
+      <ul className="app-todo">
+        {toConfirm.map((a) => (
+          <li className="app-todo__row" key={a.id}>
+            <div className="app-todo__what"><a className="app-link" href={href('applications', a.id)}><span className="app-todo__title">{a.title}</span></a><span className="app-todo__meta">{coName(a.companyId)}</span></div>
+            <AppliedAsk app={a} onLater={() => setLater(new Set([...later, a.id]))} />
+          </li>
+        ))}
+      </ul>
+    </Section>
+  ) : null
 
   // 화면을 연 뒤 바뀐 것 + 그 전의 최근 기록(updatedAt 기준)
   const recent = [
@@ -75,6 +133,8 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
         </div>
       </div>
 
+      {urgent ? <div className="app-cols__main">{applySection}</div> : null}
+
       <section className="app-pulse" aria-label="요약">
         <Pulse icon={<Tray size={16} aria-hidden />} label="분류 전 공고" num={newJobs.length} sub={`안 열어 본 공고 ${unseen}건`} />
         <Pulse icon={<BookmarkSimple size={16} aria-hidden />} label="관심 공고" num={interested.length} sub="지원 전 공고" />
@@ -84,6 +144,8 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
 
       <div className="app-cols">
         <div className="app-cols__main">
+          {urgent ? null : applySection}
+          {confirmSection}
           <Section title="다가오는 일">
             {todos.length === 0 ? <p className="app-muted">기한이 정해진 일이 없습니다.</p> : (
               <ul className="app-todo">
@@ -99,22 +161,37 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
             )}
           </Section>
 
-          <Section title="분류 전 공고 중 잘 맞는 것" actions={newJobs.length > 0 ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={href('jobs')}>공고에서 모두 보기</a> : undefined}>
-            {best.length === 0 ? <p className="app-muted">분류 전 공고가 없습니다.</p> : (
-              <div className="app-tablebox">
-                <table className="ui-table">
-                  <thead><tr><th scope="col">공고</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th></tr></thead>
-                  <tbody>
-                    {best.map((j) => (
-                      <tr key={j.id} className="app-row" onClick={() => { window.location.hash = href('jobs', j.id) }}>
-                        <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title} <JobFlags job={j} /></span><span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span></a></td>
-                        <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
-                        <td><Fit score={j.fit?.score} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          <Section title={`오늘 고를 공고 ${picked}/${picks.length}`} actions={newJobs.length > 0 ? <a className="ui-btn ui-btn--ghost ui-btn--sm" href={href('jobs')}>공고에서 모두 보기</a> : undefined}>
+            {picks.length === 0 ? <p className="app-muted">분류 전 공고가 없습니다.</p> : (
+              <>
+                <SaveStatus state={save.state} />
+                <div className="app-tablebox">
+                  <table className="ui-table">
+                    <thead><tr><th scope="col">공고</th><th scope="col" className="app-hide-narrow">출처</th><th scope="col">적합도</th><th scope="col"><span className="ui-sr-only">분류</span></th></tr></thead>
+                    <tbody>
+                      {picks.map((j) => (
+                        <tr key={j.id} className={`app-row${j.triage !== 'new' ? ' app-row--done' : ''}`} onClick={() => { window.location.hash = href('jobs', j.id) }}>
+                          <td><a className="app-link" href={href('jobs', j.id)}><span className="ui-table__primary">{j.title} <JobFlags job={j} /></span><span className="ui-table__sub">{[coName(j.companyId), placeLine(j.location.text, state.companies[j.companyId])].filter(Boolean).join(', ')}</span></a></td>
+                          <td className="app-hide-narrow"><span className="app-chips">{j.sources.map((s) => <SourceTag key={s.url} site={s.site} />)}</span></td>
+                          <td><Fit score={j.fit?.score} /></td>
+                          <td className="app-rowact-cell">
+                            <span className="app-pickcell">
+                              {j.triage !== 'new' ? <Badge tone={j.triage === 'interested' ? 'info' : 'neutral'}>{triageLabel[j.triage]}</Badge> : null}
+                              <RowTriage job={j} onPick={pick} />
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {picked === picks.length ? (
+                  <div className="app-pickdone" role="status">
+                    <span>오늘 분량을 다 골랐습니다</span>
+                    <a className="ui-btn ui-btn--secondary ui-btn--sm" href={href('jobs')}>공고에서 더 보기</a>
+                  </div>
+                ) : null}
+              </>
             )}
           </Section>
         </div>
@@ -151,6 +228,7 @@ export function Today({ state, changes }: { state: VaultState; changes: Change[]
           ) : null}
         </div>
       </div>
+      {ask ? <SkipAsk rect={ask.rect} onReason={setReason} onClose={() => setAsk(null)} /> : null}
     </>
   )
 }

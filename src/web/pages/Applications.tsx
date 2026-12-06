@@ -5,6 +5,7 @@ import { Kanban, ListBullets, FileText } from '@phosphor-icons/react'
 import type { Application, VaultState } from '../lib/types.ts'
 import { Badge, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
+import { isPassed, passRateByFit } from '../lib/passRate.ts'
 import { daysUntil, monthDay, todayIso } from '../lib/format.ts'
 import { outcomeLabel, outcomeTone, stageLabel, stageTone, type Tone } from '../lib/labels.ts'
 
@@ -36,7 +37,8 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
   }
 
   const sent = apps.filter((a) => a.appliedAt !== null)
-  const passed = sent.filter((a) => ['assignment', 'interview', 'offer'].includes(a.stage) || (a.result && ['assignment', 'interview', 'offer'].includes(a.result.stageReached)))
+  const passed = sent.filter(isPassed)
+  const bands = passRateByFit(apps, state.jobs)
   const interviewed = sent.filter((a) => ['interview', 'offer'].includes(a.stage) || (a.result && ['interview', 'offer'].includes(a.result.stageReached)))
   const offers = sent.filter((a) => a.stage === 'offer' || a.result?.outcome === 'offer-accepted' || a.result?.outcome === 'offer-declined')
   const quiet = apps.filter((a) => ['applied', 'screening'].includes(a.stage) && a.appliedAt && daysUntil(todayIso(), a.appliedAt) >= 10)
@@ -63,6 +65,23 @@ export function Applications({ state, fresh }: { state: VaultState; fresh: (key:
         <Step label="면접" n={interviewed.length} sub={passed.length ? `서류 통과의 ${Math.round((interviewed.length / passed.length) * 100)}%` : '—'} />
         <Step label="오퍼" n={offers.length} sub={offers.length ? '' : '아직 없음'} />
       </section>
+
+      {bands ? (
+        <div className="app-tablebox">
+          <table className="ui-table">
+            <thead><tr><th scope="col">적합도별 서류 통과</th><th scope="col">지원</th><th scope="col">서류 통과</th></tr></thead>
+            <tbody>
+              {bands.map((b) => (
+                <tr key={b.label}>
+                  <th scope="row" className="ui-table__primary">{b.label}</th>
+                  <td>{b.applied}건</td>
+                  <td>{b.passed}건</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       {quiet.length > 0 ? (
         <div className="ui-alert ui-alert--warning" role="status">

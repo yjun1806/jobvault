@@ -6,6 +6,7 @@ import type { Application, VaultState } from '../lib/types.ts'
 import { Badge, Section, Empty } from '../components/ui.tsx'
 import { href } from '../lib/router.ts'
 import { api } from '../lib/api.ts'
+import { appliedPatch } from '../lib/apply.ts'
 import { daysUntil, monthDay, monthDayTime, todayIso } from '../lib/format.ts'
 import { outcomeLabel, outcomeTone, stageLabel, stageTone } from '../lib/labels.ts'
 import { useSave, SaveStatus, Select, TextInput, TextArea, LinesInput } from '../components/forms.tsx'
@@ -108,10 +109,7 @@ function TellBox({ app }: { app: Application }) {
     if (app.events.length > seen.current) setNote('')
     seen.current = app.events.length
   }, [app.events.length])
-  const appliedToday = () => save.run(() => api.patchApplication(app.id, {
-    stage: 'applied', appliedAt: todayIso(),
-    events: [...app.events, { at: nowIso(), title: '지원했다', note: '', tone: 'info' }],
-  }), '지원함으로 바꿨습니다')
+  const appliedToday = () => save.run(() => api.patchApplication(app.id, appliedPatch(app, todayIso())), '지원함으로 바꿨습니다')
   return (
     <section className="app-tell" aria-labelledby="tell-title">
       <h3 className="app-tell__title" id="tell-title">무슨 일이 있었나요?</h3>

@@ -451,6 +451,12 @@
   .app-row:hover .app-rowact__btn, .app-row:focus-within .app-rowact__btn, .app-rowact__btn[aria-pressed="true"] { opacity: 1; }
   .app-rowact__btn[aria-pressed="true"] { color: var(--accent-text); }
   .app-rowact__btn[data-kind="skipped"][aria-pressed="true"] { color: var(--text-2); }
+  /* 오늘 화면: 분류를 마친 줄은 옅게 남기고, 줄 끝에 분류 결과 배지와 버튼을 둔다 */
+  .app-row--done td:not(.app-rowact-cell) { opacity: 0.55; }
+  .app-pickcell { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .app-pickdone { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface-sunken); font: 500 14px/20px var(--font-sans); }
+  .app-applyask { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .app-applyask__q { font: 500 14px/20px var(--font-sans); color: var(--text-2); }
   .app-lowrow td { background: var(--surface-sunken); }
   .app-lowrow .ui-btn { color: var(--text-2); }
   .app-banner__line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); }

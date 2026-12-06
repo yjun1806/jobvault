@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { SourceTag } from '../components/SiteIcon.tsx'
 import { JobFlags, jobFlags } from '../components/JobFlags.tsx'
 import { HiringSteps, HiringTags } from '../components/Hiring.tsx'
-import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, PaperPlaneTilt, ArrowSquareOut, CaretDown, CaretUp } from '@phosphor-icons/react'
+import { X, CheckCircle, WarningCircle, Copy, MagnifyingGlass, BookmarkSimple, Clock, Prohibit, ArrowSquareOut, CaretDown, CaretUp } from '@phosphor-icons/react'
 import { Drawer, DSection, PeekLink, DecisionStrip, usePeek } from '../components/Drawer.tsx'
 import { api } from '../lib/api.ts'
 import { useSave, useDebounced, SaveStatus } from '../components/forms.tsx'
@@ -15,6 +15,7 @@ import { employmentLabel, remoteLabel, triageLabel, verdictLabel, verdictTone } 
 import { Commute } from '../components/CommuteLazy.tsx'
 import { placeLine, stationAccess, routeText } from '../lib/access.ts'
 import { LOW_FIT_BELOW, isLowFit, neighborId, passesFilter, staleJobs, stepId, suggestAvoid, triagePatch, type Triage, type TriageFilter } from '../lib/triage.ts'
+import { ApplyOriginalButton, AppliedAsk } from '../components/ApplyButtons.tsx'
 import { AvoidSuggestions, RowTriage, SkipAsk, StaleBanner, TRIAGE_OPTS, type PickFn } from '../components/JobTriage.tsx'
 
 const DISMISSED_KEY = 'jobvault.dismissedAvoid'
@@ -67,7 +68,8 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
   const save = useSave()
   const peek = usePeek()
-  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null } | null>(null)
+  // 제외 이유를 묻는 동안은 서랍을 그 공고에 둔다. 이유를 고르거나 닫으면 advance로 넘어간다
+  const [ask, setAsk] = useState<{ id: string; rect: DOMRect | null; advance: string | null | undefined } | null>(null)
   const [dismissed, setDismissed] = useState(readDismissed)
   const prefs = state.singles.preferences
   const stale = useMemo(() => staleJobs(all, Date.now()), [all])
@@ -78,12 +80,16 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
   // 분류가 바뀐 뒤 지금 거르기에서 빠지면 선택은 다음 공고로 넘기고, 제외면 이유를 묻는다
   const afterPick = (job: Job, next: Triage, rect: DOMRect | null) => {
-    if (job.id === selectedId && !passesFilter(filter, next)) {
-      const to = neighborId(shown.map((j) => j.id), job.id)
-      window.location.hash = to ? href('jobs', to) : href('jobs')
-    }
-    if (next === 'skipped') setAsk({ id: job.id, rect })
+    // undefined: 넘어가지 않음, null: 남은 공고가 없어 서랍을 닫음
+    const advance = job.id === selectedId && !passesFilter(filter, next) ? neighborId(shown.map((j) => j.id), job.id) : undefined
+    if (next === 'skipped') { setAsk({ id: job.id, rect, advance }); return }
+    goTo(advance)
   }
+  const goTo = (advance: string | null | undefined) => {
+    if (advance === undefined) return
+    window.location.hash = advance ? href('jobs', advance) : href('jobs')
+  }
+  const closeAsk = () => { goTo(ask?.advance); setAsk(null) }
   const pick: PickFn = (job, v, rect) => {
     const patch = triagePatch(job.triage, v)
     afterPick(job, patch.triage, rect)
@@ -91,7 +97,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
   }
   const setReason = (reason: string) => {
     const target = ask ? state.jobs[ask.id] : undefined
-    setAsk(null)
+    closeAsk()
     if (target?.triage === 'skipped') void save.run(() => api.patchJob(target.id, { skipReason: reason }), `제외 이유를 「${reason}」로 저장했습니다`)
   }
   const addAvoid = (items: { text: string }[]) => {
@@ -225,7 +231,7 @@ export function Jobs({ state, selectedId, fresh }: { state: VaultState; selected
 
       </div>
       {selected ? <JobDrawer job={selected} state={state} onClose={() => { window.location.hash = href('jobs') }} onTriage={afterPick} /> : null}
-      {ask ? <SkipAsk rect={ask.rect} onReason={setReason} onClose={() => setAsk(null)} /> : null}
+      {ask ? <SkipAsk rect={ask.rect} onReason={setReason} onClose={closeAsk} /> : null}
     </>
   )
 }
@@ -370,18 +376,11 @@ function NoteEditor({ job }: { job: Job }) {
 }
 
 function ApplyButton({ job, state }: { job: Job; state: VaultState }) {
-  const save = useSave()
+  const [later, setLater] = useState(false)
   const existing = Object.values(state.applications).find((a) => a.jobId === job.id)
-  if (existing) return <a className="ui-btn ui-btn--primary" href={href('applications', existing.id)}>지원 기록 보기</a>
-  return (
-    <>
-      <SaveStatus state={save.state} />
-      <button type="button" className="ui-btn ui-btn--primary" onClick={() => void save.run(async () => {
-        const r = await api.addApplication({ companyId: job.companyId, title: job.title, jobId: job.id, channel: job.sources[0] ? `${job.sources[0].site} 지원` : null })
-        window.location.hash = href('applications', r.id)
-      }, '지원 기록을 만들었습니다')}><PaperPlaneTilt size={18} aria-hidden />지원 기록 만들기</button>
-    </>
-  )
+  if (!existing) return <ApplyOriginalButton job={job} />
+  if (existing.stage === 'preparing' && !later) return <AppliedAsk app={existing} onLater={() => setLater(true)} />
+  return <a className="ui-btn ui-btn--primary" href={href('applications', existing.id)}>지원 기록 보기</a>
 }
 
 function DuplicateAlert({ pairs, coName }: { pairs: (readonly [Job, Job])[]; coName: (id: string) => string }) {
