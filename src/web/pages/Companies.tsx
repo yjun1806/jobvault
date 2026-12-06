@@ -132,6 +132,8 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
 
         <DSection title="출퇴근"><Commute company={c} state={state} /></DSection>
 
+        <DSection title="복지"><Benefits c={c} /></DSection>
+
         <DSection title={`이 회사 공고 ${jobs.length}건`}>
           {jobs.length === 0 ? <p className="app-muted">지금 보고 있는 공고가 없습니다.</p> : (
             <ul className="app-djobs">
@@ -178,6 +180,42 @@ export function CompanyDrawer({ c, state, onClose, level }: { c: Company; state:
         </div>
       </div>
     </Drawer>
+  )
+}
+
+// 복지 항목을 종류별로 묶는다. 앞의 규칙부터 맞춰 본다(「성장지원 포인트」는 성장)
+const PERK_GROUPS: [string, RegExp][] = [
+  ['일하는 방식', /재택|원격|시차|유연|출퇴근|포괄임금|복장|수평|자율|근무/],
+  ['성장', /교육|도서|강의|컨퍼런스|자기계발|성장|학습|세미나/],
+  ['장비와 도구', /장비|노트북|모니터|맥북|도구|구독|소프트웨어/],
+  ['휴가', /휴가|반차|휴직|연차|안식/],
+  ['보상', /연봉|성과급|스톡옵션|상여|포인트|대출|인센티브|선물|보너스|주식/],
+  ['생활', /식|간식|커피|검진|건강|보험|경조|통신|주차|기숙/],
+]
+function groupPerks(items: string[]): [string, string[]][] {
+  const out = new Map<string, string[]>()
+  for (const x of items) {
+    const g = PERK_GROUPS.find(([, re]) => re.test(x))?.[0] ?? '그 밖에'
+    out.set(g, [...(out.get(g) ?? []), x])
+  }
+  const order = [...PERK_GROUPS.map(([g]) => g), '그 밖에']
+  return [...out.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+}
+
+function Benefits({ c }: { c: Company }) {
+  const v = c.verdicts.benefits
+  if (c.benefits.length === 0) {
+    return <p className="app-muted">{v.why || (c.researchedAt ? '확인된 복지가 없습니다.' : '아직 조사 전입니다.')}</p>
+  }
+  return (
+    <>
+      <dl className="app-perks">
+        {groupPerks(c.benefits).map(([g, xs]) => (
+          <div key={g}><dt>{g}</dt><dd>{xs.map((x) => <span className="app-perks__item" key={x}>{x}</span>)}</dd></div>
+        ))}
+      </dl>
+      {v.sourceUrls[0] ? <p className="app-perks__src"><a href={v.sourceUrls[0]} target="_blank" rel="noreferrer noopener">근거 보기</a></p> : null}
+    </>
   )
 }
 

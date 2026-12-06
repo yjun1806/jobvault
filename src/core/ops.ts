@@ -80,7 +80,7 @@ export function upsertCompany(root: string, input: unknown, by: string): { actio
       aliases: [], homepage: null, industry: [], size: { employees: null, asOf: null }, funding: null, founded: null,
       address: { text: null, coords: null }, summary: '',
       verdicts: { growth: emptyVerdict, reputation: emptyVerdict, benefits: emptyVerdict },
-      pros: [], cons: [], askInInterview: [], commute: null, sources: [], researchedAt: null, research: {},
+      benefits: [], pros: [], cons: [], askInInterview: [], commute: null, sources: [], researchedAt: null, research: {},
       ...head,
     }
     writeJsonAtomic(path, validate(s.company, fresh, '회사'))

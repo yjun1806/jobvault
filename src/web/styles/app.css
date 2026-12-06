@@ -309,6 +309,13 @@
   .app-dlist li::marker { color: var(--text-3); }
   .app-dnote { margin: 0; font: 400 14px/22px var(--font-sans); color: var(--text-2); }
   .app-dcompany { display: flex; flex-direction: column; gap: var(--space-12); padding-top: var(--space-24); border-top: 1px solid var(--border); }
+  .app-perks { margin: 0; display: flex; flex-direction: column; gap: var(--space-8); }
+  .app-perks div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--space-8); align-items: baseline; }
+  .app-perks dt { color: var(--text-3); font: 400 14px/20px var(--font-sans); }
+  .app-perks dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-6); }
+  .app-perks__item { font: 400 14px/20px var(--font-sans); color: var(--text); background: var(--surface-sunken); border-radius: var(--radius-sm); padding: 2px var(--space-8); }
+  .app-perks__src { margin: var(--space-8) 0 0; font: 400 13px/18px var(--font-sans); }
+  .app-perks__src a { color: var(--text-3); }
   .app-kvlist { margin: 0; display: flex; flex-direction: column; gap: var(--space-6); }
   .app-kvlist div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--space-8); font: 400 14px/20px var(--font-sans); }
   .app-kvlist dt { color: var(--text-3); }

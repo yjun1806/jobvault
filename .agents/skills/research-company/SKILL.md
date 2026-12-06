@@ -29,7 +29,8 @@ jobvault:
 4. **판정 합치기**: 회사 파일의 `research`에 있는 모든 소스의 `note`를 읽고, 판정과 요약을 다시 써서 `jv company upsert`로 한 번에 쓴다. 이번 소스만 보고 다른 소스의 근거를 지우지 않는다.
    - `summary`, `industry`, `size`, `funding`, `founded`, `address.text`, `homepage`(공개 정보에서 확인한 것)
    - `verdicts.growth`, `verdicts.reputation`, `verdicts.benefits`: `value`(good, ok, weak, unknown), `why`(한 줄 근거), `sourceUrls`(근거 주소. 판단을 내렸으면 하나 이상)
-   - `pros`, `cons`: 리뷰에 자주 나오는 장단점을 한 줄 요약으로. 원문을 옮기지 않는다
+   - `benefits`: 확인된 복지와 근무 조건을 항목 하나에 하나씩 짧게 적는다(「주 1회 재택」, 「시차 출퇴근(8\~11시)」, 「연 120만 원 성장지원 포인트」, 「노트북·모니터 지원」). 공고, 채용 페이지, 기업 태그에서 읽은 것만. 회사 서랍의 복지 구역이 이 목록을 보여 준다
+   - `pros`, `cons`: 리뷰에 자주 나오는 장단점을 한 줄 요약으로. 원문을 옮기지 않는다. 복지 항목은 `benefits`에 두고 여기에 되풀이하지 않는다
    - `askInInterview`: 조사로 풀리지 않은 것
    - `sources`: 이번에 읽은 페이지를 기존 목록에 더한다(제목, 주소, 본 날, 어느 스킬)
    - `research`는 넣지 않는다(3에서 이미 남겼다. upsert로 주면 거절된다)

@@ -72,6 +72,8 @@ export const company = z.strictObject({
     reputation: verdict,
     benefits: verdict,
   }),
+  // 확인된 복지와 근무 조건을 항목 하나에 하나씩 짧게(「주 1회 재택」, 「연 120만 원 성장지원 포인트」). 장점(pros)에는 넣지 않는다
+  benefits: z.array(nonEmpty).default([]),
   pros: z.array(nonEmpty),
   cons: z.array(nonEmpty),
   askInInterview: z.array(nonEmpty),
