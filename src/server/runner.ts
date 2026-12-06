@@ -165,11 +165,20 @@ const CLAUDE_ALLOWED = [
   'Write(.agents/skills.local/**)', 'Edit(.agents/skills.local/**)',
 ]
 
-function commandFor(agent: AgentId, prompt: string, repoRoot: string): { bin: string; args: string[] } {
+// 설정의 모델(없거나 읽지 못하면 sonnet)
+function claudeModel(root: string): 'sonnet' | 'opus' {
+  try {
+    const p = abs(root, 'settings.json')
+    if (existsSync(p)) return s.settings.parse(JSON.parse(readFileSync(p, 'utf8'))).claudeModel
+  } catch { /* 기본값 */ }
+  return 'sonnet'
+}
+
+function commandFor(agent: AgentId, prompt: string, repoRoot: string, root: string): { bin: string; args: string[] } {
   if (agent === 'claude-code') {
     return {
       bin: 'claude',
-      args: ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--allowedTools', ...CLAUDE_ALLOWED, '--disallowedTools', 'Write(data/**)', 'Edit(data/**)'],
+      args: ['-p', prompt, '--model', claudeModel(root), '--output-format', 'stream-json', '--verbose', '--allowedTools', ...CLAUDE_ALLOWED, '--disallowedTools', 'Write(data/**)', 'Edit(data/**)'],
     }
   }
   return {
@@ -219,7 +228,7 @@ export function startAgentRun(opts: { root: string; repoRoot: string; agent: Age
 
   const id = startRunOrBusy(opts.root, { mode: 'button', agent: opts.agent, task: opts.task, skills })
   const prompt = buildPrompt(id, opts.task, skills, opts.target ?? null, opts.root, opts.note ?? null)
-  const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
+  const cmd = commandFor(opts.agent, prompt, opts.repoRoot, opts.root)
   const log = createWriteStream(join(opts.root, 'runs', `${id}.log`))
   log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
   const child = spawn(cmd.bin, cmd.args, {
@@ -388,6 +397,7 @@ function workPrompt(runId: string, task: ResearchTask, root: string, skip: strin
     ...header(runId, task, root, skip),
     `기계 단계(사이트 읽기)는 서버가 끝냈다. 남은 일은 pnpm -s jv todo ${task} --run ${runId} 로 본다.`,
     `.agents/skills/${skill}/SKILL.md 의 「에이전트 단계」를 그대로 따른다. 기계 단계(scripts/research.ts)는 다시 돌리지 않는다.`,
+    `출퇴근은 재지 않는다(commute 스킬, scripts/commute.ts 모두). 에이전트 단계가 끝나면 서버가 잰다.`,
     `끝내기 전에 pnpm -s check 를 통과시킨다.`,
   ].join('\n')
 }
@@ -432,7 +442,7 @@ export function startResearch(opts: { root: string; repoRoot: string; agent: Age
   const agentStage = (prompt: string) => new Promise<void>((resolve, reject) => {
     if (entry.stopped) return reject(new Error('stopped'))
     if (!agentReady) return reject(new Error(`에이전트가 할 일이 남았지만 ${info?.label ?? opts.agent}를 쓸 수 없습니다: ${info?.note ?? ''}`))
-    const cmd = commandFor(opts.agent, prompt, opts.repoRoot)
+    const cmd = commandFor(opts.agent, prompt, opts.repoRoot, opts.root)
     log.write(`$ ${cmd.bin} ${opts.agent === 'claude-code' ? '-p …' : 'exec …'}\n${prompt}\n\n`)
     const child = spawn(cmd.bin, cmd.args, { cwd: opts.repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'] })
     entry.child = child

@@ -57,9 +57,10 @@ function SearchOptions({ state }: { state: VaultState }) {
   const cur = state.singles.settings
   const search = cur?.search ?? { sort: 'latest' as const, limitPerSite: 30, limitPerRun: 30 }
   const save = useSave()
-  const put = (next: Partial<typeof search>) => void save.run(() => api.putSingle('settings', {
+  const model = cur?.claudeModel ?? 'sonnet'
+  const put = (next: Partial<typeof search>, nextModel = model) => void save.run(() => api.putSingle('settings', {
     defaultAgent: cur?.defaultAgent ?? null, browser: cur?.browser ?? 'ego-lite', mapSite: cur?.mapSite ?? 'naver', theme: cur?.theme ?? 'system',
-    search: { ...search, ...next },
+    search: { ...search, ...next }, claudeModel: nextModel,
   }))
   return (
     <div className="app-searchopts">
@@ -70,6 +71,15 @@ function SearchOptions({ state }: { state: VaultState }) {
           {[10, 20, 30, 50].map((n) => <option key={n} value={n}>{n}건</option>)}
         </select>
       </label>
+      {cur?.defaultAgent !== 'codex' ? (
+        <label className="app-searchopts__limit">
+          <span>판단에 쓰는 모델</span>
+          <select className="ui-select ui-select--sm" value={model} onChange={(e) => put({}, e.target.value as 'sonnet' | 'opus')}>
+            <option value="sonnet">Sonnet(빠름)</option>
+            <option value="opus">Opus(꼼꼼함)</option>
+          </select>
+        </label>
+      ) : null}
       <SaveStatus state={save.state} />
     </div>
   )

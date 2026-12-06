@@ -49,6 +49,8 @@ export function Onboarding({ state, onDone }: { state: VaultState; onDone: () =>
       browser: cur?.browser ?? 'ego-lite',
       mapSite: cur?.mapSite ?? 'naver',
       theme: cur?.theme ?? 'system',
+      ...(cur?.search ? { search: cur.search } : {}),
+      ...(cur?.claudeModel ? { claudeModel: cur.claudeModel } : {}),
     })).then((ok) => { if (ok) next() })
   }
 

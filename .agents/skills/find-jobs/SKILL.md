@@ -53,7 +53,7 @@ jobvault:
 
 ### 1. 공고 고르기(`judge`)
 
-대기열(`data/inbox/*.json`)의 공고마다 파일을 읽는다(`detail`이 상세, `listItem`이 목록 카드).
+대기열(`data/inbox/*.json`)의 공고마다 파일을 읽는다(`detail`이 상세, `listItem`이 목록 카드). 마감, 고용 형태(계약직, 인턴 등), 경력 하한 초과로 분명히 어긋나는 공고는 기계 단계가 이미 뺐다(`src/core/prefilter.ts`). 남은 것은 직무와 `avoid`를 보고 판단한다.
 
 - 찾는 조건에 안 맞으면 뺀다. 직무가 다르거나, 경력 하한이 `experienceRange.max`보다 크거나, 고용 형태가 다르거나, `avoid`에 걸리는 것. 마감된 것(`detail.closed`)도 뺀다.
   `echo '[{"url":"…","skill":"source-wanted","title":"…","reason":"mismatch","note":"경력 7년 이상"}]' | pnpm -s jv seen add`

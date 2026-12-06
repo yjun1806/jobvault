@@ -21,6 +21,7 @@ import { dataRoot, abs } from '../src/core/store.ts'
 import { listSkills } from '../src/core/skills.ts'
 import { currentPrefsKey } from '../src/core/prefsKey.ts'
 import { listInbox } from '../src/core/inbox.ts'
+import { prefilterInbox } from '../src/core/prefilter.ts'
 
 const ROOT = process.cwd()
 const task = process.argv[2]
@@ -92,4 +93,7 @@ if (share > 0) {
     else collected.push({ skill: sk.name, read: Number(res.read ?? 0), listed: Number(res.listed ?? 0), failed: Array.isArray(res.failed) ? res.failed.length : 0 })
   }
 }
-console.log(JSON.stringify({ ok: true, task, perRun, queued, collected, queryNeeded, manual, failed }))
+// 조건과 분명히 어긋나는 공고(마감, 계약직, 인턴, 경력 하한 초과)는 에이전트에게 넘기기 전에 뺀다
+const pre = prefilterInbox(root, 'system')
+if (pre.removed.length) process.stderr.write(`collect  조건에 안 맞는 공고 ${pre.removed.length}건을 뺐습니다(${[...new Set(pre.removed.map((r) => r.note))].join(', ')}). 남은 것 ${pre.left}건\n`)
+console.log(JSON.stringify({ ok: true, task, perRun, queued, collected, prefiltered: pre.removed.length, queryNeeded, manual, failed }))

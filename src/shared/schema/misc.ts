@@ -75,6 +75,8 @@ export const settings = z.strictObject({
   mapSite: z.enum(['naver', 'kakao']),
   theme: z.enum(['system', 'light', 'dark']),
   search: searchSettings.default({ sort: 'latest', limitPerSite: 30, limitPerRun: 30 }),
+  // 버튼 실행에서 Claude Code가 쓸 모델. 같은 공고 21건 비교(2026-12-06)에서 sonnet이 opus보다 시간과 비용이 절반이고 고른 공고는 같았다
+  claudeModel: z.enum(['sonnet', 'opus']).default('sonnet'),
 })
 
 export const vaultMarker = z.strictObject({

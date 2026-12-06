@@ -36,7 +36,7 @@ jobvault:
    - `sources`: 이번에 읽은 페이지를 기존 목록에 더한다(제목, 주소, 본 날, 어느 스킬)
    - `research`는 넣지 않는다(3에서 이미 남겼다. upsert로 주면 거절된다)
 5. 단계 기록: `pnpm -s jv run step <id> --phase company --skill <소스> --status running` (소스의 회사를 다 하면 `done`)
-6. 주소가 생겼고 출퇴근 시간이 비었으면 `commute` 스킬로 잰다.
+6. 주소가 생겼고 출퇴근 시간이 비었으면 `commute` 스킬로 잰다. 버튼 실행(공고 찾기, 공고 업데이트)에서는 재지 않는다. 서버가 에이전트 단계 뒤에 잰다.
 
 대화로 시작했으면 처음에 `jv run start --task research-company --mode interactive`, 끝에 `pnpm -s check`와 `jv run finish`를 한다.
 
