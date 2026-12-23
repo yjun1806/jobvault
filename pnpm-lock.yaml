@@ -19,13 +19,13 @@ importers:
         version: 5.3.0
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.23)
+        version: 2.1.11(hono@4.13.26)
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       hono:
-        specifier: ^4.13.23
-        version: 4.13.23
+        specifier: ^4.13.26
+        version: 4.13.26
       maplibre-gl:
         specifier: ^6.21.0
         version: 6.21.0(@types/react@19.3.3)(react@19.3.1)
@@ -507,8 +507,8 @@ packages:
   gl-matrix@3.4.4:
     resolution: {integrity: sha512-latSnyDNt/8zYUB6VIJ6PCh2jBjJX6gnDsoCZ7LyW7GkqrD51EWwa9qCoGixj8YqBtETQK/xY7OmpTF8xz1DdQ==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   json-stringify-pretty-compact@4.0.0:
@@ -902,9 +902,9 @@ snapshots:
 
   '@fontsource/space-grotesk@5.3.0': {}
 
-  '@hono/node-server@2.1.11(hono@4.13.23)':
+  '@hono/node-server@2.1.11(hono@4.13.26)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.26
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
@@ -1138,7 +1138,7 @@ snapshots:
 
   gl-matrix@3.4.4: {}
 
-  hono@4.13.23: {}
+  hono@4.13.26: {}
 
   json-stringify-pretty-compact@4.0.0: {}
 
